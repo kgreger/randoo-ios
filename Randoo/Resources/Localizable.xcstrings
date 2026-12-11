@@ -154,6 +154,74 @@
         }
       }
     },
+    "badges.fee": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "paid"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kostenpflichtig"
+          }
+        }
+      }
+    },
+    "badges.seasonal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seasonal"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saisonal"
+          }
+        }
+      }
+    },
+    "badges.shop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with shop"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mit Shop"
+          }
+        }
+      }
+    },
+    "badges.unchecked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "drinking water unchecked"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trinkwasser ungeprüft"
+          }
+        }
+      }
+    },
     "categories.atm": {
       "extractionState": "manual",
       "localizations": {
@@ -1731,23 +1799,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus dem Konto aktualisieren"
-          }
-        }
-      }
-    },
-    "poi.details": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Details"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Details"
           }
         }
       }
