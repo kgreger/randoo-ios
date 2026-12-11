@@ -1,0 +1,71 @@
+import Foundation
+import Observation
+
+/// The plan list, the cached plans and which one the rider is on.
+@MainActor
+@Observable
+final class PlanStore {
+    private let auth: AuthService
+
+    private(set) var summaries: [PlanSummary] = PlanCache.loadList() ?? []
+    private(set) var isRefreshing = false
+    var listError: String?
+
+    /// Ids of plans saved on the device; changes when one is downloaded.
+    private(set) var cachedIds: Set<String> = []
+    private(set) var downloading: Set<String> = []
+
+    private static let activeKey = "activePlanId"
+    var activePlanId: String? = UserDefaults.standard.string(forKey: PlanStore.activeKey) {
+        didSet { UserDefaults.standard.set(activePlanId, forKey: Self.activeKey) }
+    }
+
+    init(auth: AuthService) {
+        self.auth = auth
+        refreshCachedIds()
+    }
+
+    func refreshList() async {
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            let (plans, raw) = try await PlanAPI(auth: auth).listPlans()
+            summaries = plans
+            PlanCache.saveList(raw)
+            listError = nil
+        } catch {
+            listError = error.localizedDescription
+        }
+        refreshCachedIds()
+    }
+
+    /// The plan from the device, else downloaded and saved first.
+    func plan(id: String, forceDownload: Bool = false) async throws -> Plan {
+        if !forceDownload, let data = PlanCache.loadPlanData(id) {
+            return try JSONDecoder().decode(Plan.self, from: data)
+        }
+        downloading.insert(id)
+        defer { downloading.remove(id) }
+        let data = try await PlanAPI(auth: auth).loadPlanData(id: id)
+        let plan = try JSONDecoder().decode(Plan.self, from: data)
+        PlanCache.savePlan(data, id: id)
+        refreshCachedIds()
+        return plan
+    }
+
+    func cachedPlan(id: String) -> Plan? {
+        guard let data = PlanCache.loadPlanData(id) else { return nil }
+        return try? JSONDecoder().decode(Plan.self, from: data)
+    }
+
+    func signOut() {
+        activePlanId = nil
+        summaries = []
+        auth.signOut()
+        refreshCachedIds()
+    }
+
+    private func refreshCachedIds() {
+        cachedIds = Set(summaries.map(\.id).filter(PlanCache.hasPlan))
+    }
+}
