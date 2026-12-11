@@ -9,7 +9,10 @@ struct GuidanceOverlay: View {
     /// Where the rider faces, to turn the arrow; nil shows it north-up.
     let direction: Double?
     var onReturn: () -> Void
+    /// Cancel: back to the point's details.
     var onEnd: () -> Void
+    /// Back on the route: on with the ride.
+    var onDone: () -> Void
 
     private var poiName: String {
         guidance.poi.name ?? Categories.name(ride.plan.categoryId(for: guidance.poi))
@@ -44,10 +47,12 @@ struct GuidanceOverlay: View {
                     Text(DistanceText.short(state.remainingM))
                         .font(Theme.number(34, weight: .bold))
                 }
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(2)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -56,11 +61,12 @@ struct GuidanceOverlay: View {
         .foregroundStyle(Theme.text)
     }
 
-    private var subtitle: String {
+    private var subtitle: String? {
+        if state.arrived { return guidance.leg == .toPoi ? poiName : nil }
         let target = guidance.leg == .toPoi
             ? String(format: String(localized: "guide.to %@"), poiName)
             : String(localized: "guide.toRoute")
-        guard !state.arrived, let bearing = state.bearing else { return target }
+        guard let bearing = state.bearing else { return target }
         let compass = Localized.string(GuideMath.compassKey(bearing))
         return "\(target), \(compass)"
     }
@@ -104,7 +110,7 @@ struct GuidanceOverlay: View {
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(Theme.onCoral)
             } else if state.arrived {
-                Button(action: onEnd) {
+                Button(action: onDone) {
                     Text("guide.done")
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity, minHeight: 48)

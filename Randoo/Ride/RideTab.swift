@@ -58,7 +58,8 @@ struct RideView: View {
                                     ride.startReturn()
                                     command = .followCourse
                                 },
-                                onEnd: endGuidance)
+                                onEnd: endGuidance,
+                                onDone: finishGuidance)
             } else {
                 HStack(alignment: .top) {
                     planCapsule
@@ -153,6 +154,15 @@ struct RideView: View {
         let poi = ride.guidance?.poi
         ride.endGuidance()
         if let poi { select(poi) } else { command = .followUser }
+    }
+
+    /// Back on the route: the list of what comes next, following the rider.
+    private func finishGuidance() {
+        ride.endGuidance()
+        ride.selectedPoiId = nil
+        path = []
+        detent = .fraction(0.3)
+        command = .followUser
     }
 
     private func select(_ poi: Poi?) {
