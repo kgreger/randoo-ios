@@ -90,46 +90,32 @@ struct RideMapView: UIViewRepresentable {
             case .none:
                 break
             case .fitRoute:
-                let all = parent.ride.route.segments.flatMap { $0 }
-                fit(all.map(\.coordinate), on: map)
+                fit(parent.ride.route.segments.flatMap { $0 }, on: map)
             case .followUser:
                 map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
             case .followCourse:
                 map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
             case .showPoi(let id):
                 guard let poi = parent.ride.pois.first(where: { $0.id == id }) else { return }
-                var coords = poi.connector_path.map(\.coordinate)
-                coords.append(poi.meeting_point.coordinate)
-                coords.append(poi.position.coordinate)
-                if let user = map.userLocation?.location?.coordinate, CLLocationCoordinate2DIsValid(user),
-                   user.latitude != 0 || user.longitude != 0 {
-                    coords.append(user)
+                var user: LatLon?
+                if let c = map.userLocation?.location?.coordinate, CLLocationCoordinate2DIsValid(c),
+                   c.latitude != 0 || c.longitude != 0 {
+                    user = LatLon(lat: c.latitude, lon: c.longitude)
                 }
-                fit(coords, on: map, maxZoom: 17)
+                fit(CameraFrame.points(for: poi, user: user), on: map, minSpanM: CameraFrame.poiMinSpanM)
             }
         }
 
-        private func fit(_ coords: [CLLocationCoordinate2D], on map: MLNMapView, maxZoom: Double = 16) {
-            guard let first = coords.first else { return }
-            var sw = first, ne = first
-            for c in coords {
-                sw.latitude = min(sw.latitude, c.latitude); sw.longitude = min(sw.longitude, c.longitude)
-                ne.latitude = max(ne.latitude, c.latitude); ne.longitude = max(ne.longitude, c.longitude)
-            }
+        /// Frames the points in the space the top bar and the sheet leave
+        /// free. A minimum span keeps a short path from zooming in too far.
+        private func fit(_ points: [LatLon], on map: MLNMapView, minSpanM: Double = 0) {
+            guard let box = CameraFrame.bounds(points, minSpanM: minSpanM) else { return }
             map.userTrackingMode = .none
-            let bottom = map.bounds.height * 0.45
+            let bottom = max(160, map.bounds.height * 0.45)
             let camera = map.cameraThatFitsCoordinateBounds(
-                MLNCoordinateBounds(sw: sw, ne: ne),
-                edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: max(160, bottom), right: 40))
-            let zoom = MLNZoomLevelForAltitude(camera.altitude, camera.pitch,
-                                               camera.centerCoordinate.latitude, map.bounds.size)
-            if zoom > maxZoom {
-                map.setCenter(CLLocationCoordinate2D(latitude: (sw.latitude + ne.latitude) / 2,
-                                                     longitude: (sw.longitude + ne.longitude) / 2),
-                              zoomLevel: maxZoom, animated: true)
-            } else {
-                map.setCamera(camera, animated: true)
-            }
+                MLNCoordinateBounds(sw: box.sw.coordinate, ne: box.ne.coordinate),
+                edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: bottom, right: 40))
+            map.setCamera(camera, animated: true)
         }
 
         func applySelection(on map: MLNMapView) {
