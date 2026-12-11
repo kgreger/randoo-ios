@@ -109,7 +109,9 @@ struct RideMapView: UIViewRepresentable {
             let camera = map.cameraThatFitsCoordinateBounds(
                 MLNCoordinateBounds(sw: sw, ne: ne),
                 edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: max(160, bottom), right: 40))
-            if map.zoomLevel(for: camera) > maxZoom {
+            let zoom = MLNZoomLevelForAltitude(camera.altitude, camera.pitch,
+                                               camera.centerCoordinate.latitude, map.bounds.size)
+            if zoom > maxZoom {
                 map.setCenter(CLLocationCoordinate2D(latitude: (sw.latitude + ne.latitude) / 2,
                                                      longitude: (sw.longitude + ne.longitude) / 2),
                               zoomLevel: maxZoom, animated: true)
