@@ -1,0 +1,245 @@
+import MapLibre
+import SwiftUI
+
+/// What the ride map asks the camera to do next.
+enum MapCommand: Equatable {
+    case none
+    case fitRoute
+    case followUser
+    case showPoi(String)
+}
+
+/// MapLibre map with the route, the paths to the points and the points.
+/// Coordinates are stored [lat, lon] and only become CLLocationCoordinate2D
+/// (and GeoJSON [lon, lat] inside MapLibre) here.
+struct RideMapView: UIViewRepresentable {
+    let ride: RideModel
+    var selectedPoiId: String?
+    @Binding var command: MapCommand
+    var onSelectPoi: (String?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> MLNMapView {
+        let map = MLNMapView(frame: .zero, styleURL: AppConfig.mapStyleURL)
+        map.delegate = context.coordinator
+        map.backgroundColor = UIColor(Theme.background)
+        map.showsUserLocation = true
+        map.tintColor = UIColor(Theme.coral)
+        map.compassViewPosition = .topRight
+        map.compassViewMargins = CGPoint(x: 12, y: 110)
+        map.attributionButton.isHidden = true
+        map.logoView.isHidden = true
+        map.allowsRotating = true
+        map.addGestureRecognizer(UITapGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.tapped(_:))))
+        return map
+    }
+
+    func updateUIView(_ map: MLNMapView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.applySelection(on: map)
+        if command != .none {
+            let next = command
+            DispatchQueue.main.async { command = .none }
+            context.coordinator.perform(next, on: map)
+        }
+    }
+
+    final class Coordinator: NSObject, MLNMapViewDelegate {
+        var parent: RideMapView
+        private var styleReady = false
+        private var appliedSelection: String?
+        private var didInitialFit = false
+
+        init(_ parent: RideMapView) { self.parent = parent }
+
+        func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {
+            styleReady = true
+            addLayers(to: style)
+            appliedSelection = nil
+            applySelection(on: map)
+            if !didInitialFit {
+                didInitialFit = true
+                perform(.fitRoute, on: map)
+            }
+        }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let map = gesture.view as? MLNMapView else { return }
+            let point = gesture.location(in: map)
+            let box = CGRect(x: point.x - 22, y: point.y - 22, width: 44, height: 44)
+            let hit = map.visibleFeatures(in: box, styleLayerIdentifiers: ["poi-icons"])
+                .compactMap { $0.attribute(forKey: "id") as? String }
+                .first
+            if let hit { parent.onSelectPoi(hit) }
+        }
+
+        func perform(_ command: MapCommand, on map: MLNMapView) {
+            switch command {
+            case .none:
+                break
+            case .fitRoute:
+                let all = parent.ride.route.segments.flatMap { $0 }
+                fit(all.map(\.coordinate), on: map)
+            case .followUser:
+                map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
+            case .showPoi(let id):
+                guard let poi = parent.ride.pois.first(where: { $0.id == id }) else { return }
+                var coords = poi.connector_path.map(\.coordinate)
+                coords.append(poi.meeting_point.coordinate)
+                coords.append(poi.position.coordinate)
+                if let user = map.userLocation?.location?.coordinate, CLLocationCoordinate2DIsValid(user),
+                   user.latitude != 0 || user.longitude != 0 {
+                    coords.append(user)
+                }
+                fit(coords, on: map, maxZoom: 17)
+            }
+        }
+
+        private func fit(_ coords: [CLLocationCoordinate2D], on map: MLNMapView, maxZoom: Double = 16) {
+            guard let first = coords.first else { return }
+            var sw = first, ne = first
+            for c in coords {
+                sw.latitude = min(sw.latitude, c.latitude); sw.longitude = min(sw.longitude, c.longitude)
+                ne.latitude = max(ne.latitude, c.latitude); ne.longitude = max(ne.longitude, c.longitude)
+            }
+            map.userTrackingMode = .none
+            let bottom = map.bounds.height * 0.45
+            let camera = map.cameraThatFitsCoordinateBounds(
+                MLNCoordinateBounds(sw: sw, ne: ne),
+                edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: max(160, bottom), right: 40))
+            if map.zoomLevel(for: camera) > maxZoom {
+                map.setCenter(CLLocationCoordinate2D(latitude: (sw.latitude + ne.latitude) / 2,
+                                                     longitude: (sw.longitude + ne.longitude) / 2),
+                              zoomLevel: maxZoom, animated: true)
+            } else {
+                map.setCamera(camera, animated: true)
+            }
+        }
+
+        func applySelection(on map: MLNMapView) {
+            guard styleReady, let style = map.style, appliedSelection != parent.selectedPoiId else { return }
+            appliedSelection = parent.selectedPoiId
+            let id = parent.selectedPoiId ?? ""
+            let predicate = NSPredicate(format: "id == %@", id)
+            (style.layer(withIdentifier: "connector-selected") as? MLNLineStyleLayer)?.predicate = predicate
+            (style.layer(withIdentifier: "poi-selected") as? MLNCircleStyleLayer)?.predicate = predicate
+        }
+
+        // MARK: Layers
+
+        private func addLayers(to style: MLNStyle) {
+            let ride = parent.ride
+            let coral = UIColor(Theme.coral), amber = UIColor(Theme.amber)
+
+            // Route: halo underneath, coral on top.
+            let routeLines = ride.route.segments.map { polyline($0.map(\.coordinate)) }
+            let routeSource = MLNShapeSource(identifier: "route", shape: MLNShapeCollectionFeature(shapes: routeLines))
+            style.addSource(routeSource)
+            let halo = MLNLineStyleLayer(identifier: "route-halo", source: routeSource)
+            halo.lineColor = NSExpression(forConstantValue: UIColor(hex: Theme.coralHaloHex).withAlphaComponent(0.45))
+            halo.lineWidth = NSExpression(forConstantValue: 9)
+            round(halo)
+            style.addLayer(halo)
+            let line = MLNLineStyleLayer(identifier: "route-line", source: routeSource)
+            line.lineColor = NSExpression(forConstantValue: coral)
+            line.lineWidth = NSExpression(forConstantValue: 4.5)
+            round(line)
+            style.addLayer(line)
+
+            // Paths to the points: solid when routed, dashed when straight.
+            let connectors: [MLNPolylineFeature] = ride.pois.compactMap { poi in
+                var coords = poi.connector_path.map(\.coordinate)
+                if coords.count < 2 { coords = [poi.meeting_point.coordinate, poi.position.coordinate] }
+                let feature = polyline(coords)
+                feature.attributes = ["id": poi.id, "routed": poi.is_routed]
+                return feature
+            }
+            let connectorSource = MLNShapeSource(
+                identifier: "connectors", shape: MLNShapeCollectionFeature(shapes: connectors))
+            style.addSource(connectorSource)
+            let routed = MLNLineStyleLayer(identifier: "connector-routed", source: connectorSource)
+            routed.predicate = NSPredicate(format: "routed == YES")
+            routed.lineColor = NSExpression(forConstantValue: amber)
+            routed.lineWidth = NSExpression(forConstantValue: 2.5)
+            routed.lineOpacity = NSExpression(forConstantValue: 0.8)
+            round(routed)
+            style.addLayer(routed)
+            let straight = MLNLineStyleLayer(identifier: "connector-straight", source: connectorSource)
+            straight.predicate = NSPredicate(format: "routed == NO")
+            straight.lineColor = NSExpression(forConstantValue: amber)
+            straight.lineWidth = NSExpression(forConstantValue: 2.5)
+            straight.lineOpacity = NSExpression(forConstantValue: 0.8)
+            straight.lineDashPattern = NSExpression(forConstantValue: [2, 2])
+            style.addLayer(straight)
+            let selected = MLNLineStyleLayer(identifier: "connector-selected", source: connectorSource)
+            selected.predicate = NSPredicate(format: "id == ''")
+            selected.lineColor = NSExpression(forConstantValue: amber)
+            selected.lineWidth = NSExpression(forConstantValue: 6)
+            round(selected)
+            style.addLayer(selected)
+
+            // Points: a highlight ring for the selected one, then icons.
+            for id in Set(ride.pois.map { ride.plan.categoryId(for: $0) }) {
+                style.setImage(Self.markerImage(symbol: Categories.symbol(id)), forName: "cat-\(id)")
+            }
+            let points: [MLNPointFeature] = ride.pois.map { poi in
+                let feature = MLNPointFeature()
+                feature.coordinate = poi.position.coordinate
+                feature.attributes = ["id": poi.id, "icon": "cat-\(ride.plan.categoryId(for: poi))"]
+                return feature
+            }
+            let poiSource = MLNShapeSource(identifier: "pois", shape: MLNShapeCollectionFeature(shapes: points))
+            style.addSource(poiSource)
+            let ring = MLNCircleStyleLayer(identifier: "poi-selected", source: poiSource)
+            ring.predicate = NSPredicate(format: "id == ''")
+            ring.circleRadius = NSExpression(forConstantValue: 24)
+            ring.circleColor = NSExpression(forConstantValue: amber.withAlphaComponent(0.35))
+            ring.circleStrokeColor = NSExpression(forConstantValue: amber)
+            ring.circleStrokeWidth = NSExpression(forConstantValue: 2)
+            style.addLayer(ring)
+            let icons = MLNSymbolStyleLayer(identifier: "poi-icons", source: poiSource)
+            icons.iconImageName = NSExpression(forKeyPath: "icon")
+            icons.iconAllowsOverlap = NSExpression(forConstantValue: true)
+            icons.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+            style.addLayer(icons)
+        }
+
+        private func polyline(_ coords: [CLLocationCoordinate2D]) -> MLNPolylineFeature {
+            var c = coords
+            return MLNPolylineFeature(coordinates: &c, count: UInt(c.count))
+        }
+
+        private func round(_ layer: MLNLineStyleLayer) {
+            layer.lineCap = NSExpression(forConstantValue: "round")
+            layer.lineJoin = NSExpression(forConstantValue: "round")
+        }
+
+        /// A dark disc with an amber ring and the category's SF Symbol.
+        static func markerImage(symbol: String) -> UIImage {
+            let size = CGSize(width: 32, height: 32)
+            return UIGraphicsImageRenderer(size: size).image { _ in
+                let rect = CGRect(origin: .zero, size: size).insetBy(dx: 1.5, dy: 1.5)
+                let disc = UIBezierPath(ovalIn: rect)
+                UIColor(Theme.onCoral).setFill(); disc.fill()
+                UIColor(Theme.amber).setStroke(); disc.lineWidth = 2; disc.stroke()
+                let config = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+                if let icon = UIImage(systemName: symbol, withConfiguration: config)?
+                    .withTintColor(UIColor(Theme.text), renderingMode: .alwaysOriginal) {
+                    let s = icon.size
+                    icon.draw(in: CGRect(x: (size.width - s.width) / 2, y: (size.height - s.height) / 2,
+                                         width: s.width, height: s.height))
+                }
+            }
+        }
+    }
+}
+
+extension UIColor {
+    convenience init(hex: String) {
+        let value = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0
+        self.init(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                  blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
+}
