@@ -54,7 +54,6 @@ struct LoginView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
-            .navigationTitle("Randoo")
         }
     }
 

@@ -66,6 +66,22 @@ final class GuidanceTests: XCTestCase {
         XCTAssertEqual(state.target, p.meeting_point)
     }
 
+    func test_routedPathShortOfPointIsExtendedToIt() {
+        let meeting = LatLon(lat: 48, lon: 9.01)
+        let short = LatLon(lat: 48.0019, lon: 9.01)
+        let p = Poi(id: "p2", osm_id: 2, osm_type: "way", lat: 48.002, lon: 9.0101, category_id: "kiosk",
+                    name: nil, opening_hours: nil, hours_week: nil, attributes: nil,
+                    distance_to_route_m: 225, distance_along_route_m: 744,
+                    meeting_point: meeting, connector_path: [meeting, short], is_routed: true)
+        XCTAssertEqual(p.pathToPoi, [meeting, short, p.position])
+        XCTAssertEqual(GuideMath.toPoi(p, user: short).line.last, p.position)
+        let exact = Poi(id: "p3", osm_id: 3, osm_type: "node", lat: 48.0019, lon: 9.01, category_id: "kiosk",
+                        name: nil, opening_hours: nil, hours_week: nil, attributes: nil,
+                        distance_to_route_m: 211, distance_along_route_m: 744,
+                        meeting_point: meeting, connector_path: [meeting, short], is_routed: true)
+        XCTAssertEqual(exact.pathToPoi, [meeting, short])
+    }
+
     func test_compass() {
         XCTAssertEqual(GuideMath.compassKey(0), "dir.n")
         XCTAssertEqual(GuideMath.compassKey(359), "dir.n")

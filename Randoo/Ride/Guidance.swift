@@ -45,9 +45,7 @@ enum GuideMath {
     /// A flexible target this close to the meeting point is the meeting point.
     static let sameSpotM = 30.0
 
-    static func pathToPoi(_ poi: Poi) -> [LatLon] {
-        poi.connector_path.count >= 2 ? poi.connector_path : [poi.meeting_point, poi.position]
-    }
+    static func pathToPoi(_ poi: Poi) -> [LatLon] { poi.pathToPoi }
 
     static func toPoi(_ poi: Poi, user: LatLon?) -> GuideState {
         var state = follow(pathToPoi(poi), user: user, dashed: !poi.is_routed)

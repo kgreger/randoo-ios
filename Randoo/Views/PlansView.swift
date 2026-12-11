@@ -178,9 +178,10 @@ struct DataCheck {
             if let p = geometry.position(of: m) { asStored.append(p.offM) }
             if let p = geometry.position(of: LatLon(lat: m.lon, lon: m.lat)) { swapped.append(p.offM) }
         }
+        // Routed paths stop at the path network, so allow a little gap.
         let endsAtPoi = plan.pois.prefix(50).filter {
             guard let last = $0.connector_path.last else { return false }
-            return Geo.haversineM(last, $0.position) < 5
+            return Geo.haversineM(last, $0.position) < 60
         }.count
         let median = { (v: [Double]) in v.sorted()[safe: v.count / 2] ?? .nan }
         let stored = median(asStored), flipped = median(swapped)
