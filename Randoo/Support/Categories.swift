@@ -50,7 +50,15 @@ enum Categories {
 
     static func name(_ id: String) -> String {
         let key = "categories.\(id)"
-        let value = Bundle.main.localizedString(forKey: key, value: nil, table: nil)
+        let value = Localized.string(key)
         return value == key ? id : value
+    }
+}
+
+/// Looks up a key built at runtime. String(localized:) would turn an
+/// interpolated key into "prefix.%@" and miss it.
+enum Localized {
+    static func string(_ key: String) -> String {
+        Bundle.main.localizedString(forKey: key, value: nil, table: nil)
     }
 }
