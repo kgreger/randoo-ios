@@ -44,22 +44,33 @@ struct RideView: View {
     @State private var detent: PresentationDetent = .fraction(0.3)
 
     var body: some View {
+        let guide = ride.guide
         ZStack(alignment: .top) {
-            RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, command: $command) { id in
+            RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, command: $command) { id in
+                guard ride.guidance == nil else { return }
                 select(id.flatMap { id in ride.pois.first { $0.id == id } })
             }
             .ignoresSafeArea()
 
-            HStack(alignment: .top) {
-                planCapsule
-                Spacer()
-                VStack(spacing: 10) {
-                    mapButton("location.fill") { command = .followUser }
-                    mapButton("point.topleft.down.to.point.bottomright.curvepath") { command = .fitRoute }
+            if let guidance = ride.guidance, let guide {
+                GuidanceOverlay(ride: ride, guidance: guidance, state: guide, direction: location.direction,
+                                onReturn: {
+                                    ride.startReturn()
+                                    command = .followCourse
+                                },
+                                onEnd: endGuidance)
+            } else {
+                HStack(alignment: .top) {
+                    planCapsule
+                    Spacer()
+                    VStack(spacing: 10) {
+                        mapButton("location.fill") { command = .followUser }
+                        mapButton("point.topleft.down.to.point.bottomright.curvepath") { command = .fitRoute }
+                    }
                 }
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
 
             VStack {
                 Spacer()
@@ -74,7 +85,7 @@ struct RideView: View {
             }
         }
         .background(Theme.background)
-        .sheet(isPresented: .constant(isActive)) { sheet }
+        .sheet(isPresented: .constant(isActive && ride.guidance == nil)) { sheet }
         .onAppear { location.start() }
         .onDisappear { location.stop() }
         .onChange(of: location.location) { _, new in
@@ -87,7 +98,12 @@ struct RideView: View {
             NextPoisList(ride: ride, aheadOnly: $aheadOnly) { select($0) }
                 .navigationTitle("ride.nextPois")
                 .navigationBarTitleDisplayMode(.inline)
-                .navigationDestination(for: Poi.self) { PoiDetailView(ride: ride, poi: $0) }
+                .navigationDestination(for: Poi.self) { poi in
+                    PoiDetailView(ride: ride, poi: poi) { mode in
+                        ride.startGuidance(to: poi, mode: mode)
+                        command = .followCourse
+                    }
+                }
         }
         .onChange(of: path) { _, new in
             if new.isEmpty { ride.selectedPoiId = nil }
@@ -131,6 +147,12 @@ struct RideView: View {
                 .frame(width: 48, height: 48)
                 .background(Theme.sheet, in: Circle())
         }
+    }
+
+    private func endGuidance() {
+        let poi = ride.guidance?.poi
+        ride.endGuidance()
+        if let poi { select(poi) } else { command = .followUser }
     }
 
     private func select(_ poi: Poi?) {

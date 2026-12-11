@@ -23,7 +23,9 @@ final class RideModel {
     let pois: [Poi]
 
     private(set) var position: RoutePosition?
+    private(set) var user: LatLon?
     var selectedPoiId: String?
+    var guidance: Guidance?
 
     init(plan: Plan) {
         self.plan = plan
@@ -37,7 +39,30 @@ final class RideModel {
 
     func update(location: CLLocation) {
         let point = LatLon(lat: location.coordinate.latitude, lon: location.coordinate.longitude)
+        user = point
         position = route.track(point, lastAlongM: position?.alongM)
+    }
+
+    /// The current state of the guidance, nil when none is running.
+    var guide: GuideState? {
+        guard let guidance else { return nil }
+        switch guidance.leg {
+        case .toPoi: return GuideMath.toPoi(guidance.poi, user: user)
+        case .backToRoute: return GuideMath.back(guidance.poi, mode: guidance.mode, user: user, route: route)
+        }
+    }
+
+    func startGuidance(to poi: Poi, mode: ReturnMode) {
+        selectedPoiId = poi.id
+        guidance = Guidance(poi: poi, leg: .toPoi, mode: mode)
+    }
+
+    func startReturn() {
+        guidance?.leg = .backToRoute
+    }
+
+    func endGuidance() {
+        guidance = nil
     }
 
     func upcoming(aheadOnly: Bool) -> [UpcomingPoi] {

@@ -75,6 +75,10 @@ struct PoiRow: View {
 struct PoiDetailView: View {
     let ride: RideModel
     let poi: Poi
+    var onGo: (ReturnMode) -> Void
+
+    /// Strict is the default, so a brevet never cuts a corner by accident.
+    @AppStorage("returnMode") private var returnMode: ReturnMode = .strict
 
     var body: some View {
         let categoryId = ride.plan.categoryId(for: poi)
@@ -107,6 +111,29 @@ struct PoiDetailView: View {
                 }
                 .listRowBackground(Theme.row)
             }
+            Section {
+                Picker("poi.returnMode", selection: $returnMode) {
+                    Text("poi.strict").tag(ReturnMode.strict)
+                    Text("poi.flexible").tag(ReturnMode.flexible)
+                }
+                .pickerStyle(.segmented)
+                Text(returnMode == .strict ? "poi.strictHint" : "poi.flexibleHint")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+                Button { onGo(returnMode) } label: {
+                    Label("poi.go", systemImage: "arrow.turn.up.right")
+                        .fontWeight(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(Theme.onCoral)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } header: {
+                Text("poi.returnMode")
+            }
+            .listRowBackground(Theme.row)
+
             Section("hours.title") {
                 HoursChartView(poi: poi)
                     .padding(.vertical, 4)
