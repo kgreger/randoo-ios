@@ -1,0 +1,175 @@
+import SwiftUI
+
+/// The "Unterwegs" tab: the plan the rider is on, or a hint to pick one.
+struct RideTab: View {
+    @Environment(PlanStore.self) private var store
+    var isActive: Bool
+    var onShowPlans: () -> Void
+
+    @State private var ride: RideModel?
+
+    var body: some View {
+        Group {
+            if let ride {
+                RideView(ride: ride, isActive: isActive, onShowPlans: onShowPlans)
+            } else {
+                ContentUnavailableView {
+                    Label("ride.nonePicked", systemImage: "bicycle")
+                } description: {
+                    Text("ride.nonePickedHint")
+                } actions: {
+                    Button("tabs.plans", action: onShowPlans).buttonStyle(.borderedProminent)
+                }
+                .background(Theme.background)
+            }
+        }
+        .task(id: store.activePlanId) {
+            guard let id = store.activePlanId else { ride = nil; return }
+            if ride?.plan.id != id {
+                ride = store.cachedPlan(id: id).map(RideModel.init)
+            }
+        }
+    }
+}
+
+struct RideView: View {
+    let ride: RideModel
+    var isActive: Bool
+    var onShowPlans: () -> Void
+
+    @State private var location = LocationService()
+    @State private var command: MapCommand = .none
+    @State private var path: [Poi] = []
+    @State private var aheadOnly = true
+    @State private var detent: PresentationDetent = .fraction(0.3)
+
+    var body: some View {
+        let guide = ride.guide
+        ZStack(alignment: .top) {
+            RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, command: $command) { id in
+                guard ride.guidance == nil else { return }
+                select(id.flatMap { id in ride.pois.first { $0.id == id } })
+            }
+            .ignoresSafeArea()
+
+            if let guidance = ride.guidance, let guide {
+                GuidanceOverlay(ride: ride, guidance: guidance, state: guide, direction: location.direction,
+                                onReturn: {
+                                    ride.startReturn()
+                                    command = .followCourse
+                                },
+                                onEnd: endGuidance,
+                                onDone: finishGuidance)
+            } else {
+                HStack(alignment: .top) {
+                    planCapsule
+                    Spacer()
+                    VStack(spacing: 10) {
+                        mapButton("location.fill") { command = .followUser }
+                        mapButton("point.topleft.down.to.point.bottomright.curvepath") { command = .fitRoute }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+            }
+
+            VStack {
+                Spacer()
+                Text("map.attribution")
+                    .font(.system(size: 9))
+                    .foregroundStyle(Theme.text.opacity(0.75))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Theme.background.opacity(0.6), in: Capsule())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 8)
+                    .padding(.bottom, 4)
+            }
+        }
+        .background(Theme.background)
+        .sheet(isPresented: .constant(isActive && ride.guidance == nil)) { sheet }
+        .onAppear { location.start() }
+        .onDisappear { location.stop() }
+        .onChange(of: location.location) { _, new in
+            if let new { ride.update(location: new) }
+        }
+    }
+
+    private var sheet: some View {
+        NavigationStack(path: $path) {
+            NextPoisList(ride: ride, aheadOnly: $aheadOnly) { select($0) }
+                .navigationTitle("ride.nextPois")
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(for: Poi.self) { poi in
+                    PoiDetailView(ride: ride, poi: poi) { mode in
+                        ride.startGuidance(to: poi, mode: mode)
+                        command = .followCourse
+                    }
+                }
+        }
+        .onChange(of: path) { _, new in
+            if new.isEmpty { ride.selectedPoiId = nil }
+        }
+        .presentationDetents([.height(110), .fraction(0.3), .medium, .large], selection: $detent)
+        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationBackground(Theme.sheet)
+        .presentationCornerRadius(22)
+        .interactiveDismissDisabled()
+    }
+
+    private var planCapsule: some View {
+        Button(action: onShowPlans) {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.left").font(.caption.weight(.bold))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(ride.plan.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Group {
+                        if let p = ride.position {
+                            Text("km \(DistanceText.km(p.alongM)) · \(String(localized: "ride.offRoute \(DistanceText.short(p.offM))"))")
+                        } else {
+                            Text("ride.waitingForFix")
+                        }
+                    }
+                    .font(Theme.number(13, weight: .medium))
+                    .foregroundStyle(Theme.muted)
+                }
+            }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .background(Theme.sheet, in: Capsule())
+        }
+    }
+
+    private func mapButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.coral)
+                .frame(width: 48, height: 48)
+                .background(Theme.sheet, in: Circle())
+        }
+    }
+
+    private func endGuidance() {
+        let poi = ride.guidance?.poi
+        ride.endGuidance()
+        if let poi { select(poi) } else { command = .followUser }
+    }
+
+    /// Back on the route: the list of what comes next, following the rider.
+    private func finishGuidance() {
+        ride.endGuidance()
+        ride.selectedPoiId = nil
+        path = []
+        detent = .fraction(0.3)
+        command = .followUser
+    }
+
+    private func select(_ poi: Poi?) {
+        guard let poi else { return }
+        ride.selectedPoiId = poi.id
+        path = [poi]
+        if detent == .height(110) { detent = .fraction(0.3) }
+        command = .showPoi(poi.id)
+    }
+}

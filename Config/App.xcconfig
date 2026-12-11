@@ -1,0 +1,5 @@
+// Shared app settings. Keys and the signing team live in Secrets.xcconfig.
+
+MAP_STYLE_URL = https:/$()/tiles.openfreemap.org/styles/dark
+
+#include? "Secrets.xcconfig"
