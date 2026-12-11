@@ -47,7 +47,7 @@ final class RideModel {
     var guide: GuideState? {
         guard let guidance else { return nil }
         switch guidance.leg {
-        case .toPoi: return GuideMath.toPoi(guidance.poi, user: user)
+        case .toPoi: return GuideMath.toPoi(guidance.poi, user: user, route: route, riderAlongM: position?.alongM)
         case .backToRoute: return GuideMath.back(guidance.poi, mode: guidance.mode, user: user, route: route)
         }
     }

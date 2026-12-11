@@ -9,15 +9,6 @@ struct NextPoisList: View {
     var body: some View {
         let items = ride.upcoming(aheadOnly: aheadOnly)
         List {
-            Section {
-                Picker("ride.filter", selection: $aheadOnly) {
-                    Text("ride.ahead").tag(true)
-                    Text("ride.all").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
-            }
             if items.isEmpty {
                 Text(aheadOnly ? "ride.noneAhead" : "ride.noPois")
                     .foregroundStyle(Theme.muted)
@@ -29,6 +20,18 @@ struct NextPoisList: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 4, for: .scrollContent)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Picker("ride.filter", selection: $aheadOnly) {
+                Text("ride.ahead").tag(true)
+                Text("ride.all").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 6)
+            .background(Theme.sheetSolid)
+        }
     }
 }
 

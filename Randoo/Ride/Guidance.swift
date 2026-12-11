@@ -47,8 +47,28 @@ enum GuideMath {
 
     static func pathToPoi(_ poi: Poi) -> [LatLon] { poi.pathToPoi }
 
-    static func toPoi(_ poi: Poi, user: LatLon?) -> GuideState {
-        var state = follow(pathToPoi(poi), user: user, dashed: !poi.is_routed)
+    /// Off the route by less than this, the rider is still riding it.
+    static let onRouteM = 50.0
+
+    /// To the point: along the route up to the turn-off while the rider is
+    /// still before it, then the point's own path. `riderAlongM` is the
+    /// rider's last route-km, so the lookup stays on the current pass.
+    static func toPoi(_ poi: Poi, user: LatLon?, route: RouteGeometry? = nil,
+                      riderAlongM: Double? = nil) -> GuideState {
+        let path = pathToPoi(poi)
+        if let user, let route {
+            let meetingAlong = meetingAlongM(poi, route: route)
+            if let here = route.track(user, lastAlongM: riderAlongM),
+               here.offM < onRouteM, meetingAlong - here.alongM > arrivalM {
+                let approach = route.slice(fromAlongM: here.alongM, toAlongM: meetingAlong)
+                let line = [user] + approach + path.dropFirst()
+                let lookAt = route.point(atAlongM: min(meetingAlong, here.alongM + lookAheadM)) ?? poi.meeting_point
+                return GuideState(remainingM: here.offM + (meetingAlong - here.alongM) + Geo.lengthM(path),
+                                  bearing: Geo.bearing(user, lookAt), line: line, dashed: !poi.is_routed,
+                                  target: poi.position, arrived: false)
+            }
+        }
+        var state = follow(path, user: user, dashed: !poi.is_routed)
         if let user { state.arrived = Geo.haversineM(user, poi.position) < arrivalM }
         return state
     }

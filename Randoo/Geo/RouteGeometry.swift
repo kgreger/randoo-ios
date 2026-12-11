@@ -101,6 +101,20 @@ struct RouteGeometry {
         return position(of: point, within: range) ?? position(of: point)
     }
 
+    /// The route between two route-km, as one line. Segment breaks inside the
+    /// stretch are bridged, which only matters for display.
+    func slice(fromAlongM start: Double, toAlongM end: Double) -> [LatLon] {
+        guard end > start, let first = point(atAlongM: start), let last = point(atAlongM: end) else { return [] }
+        var line = [first]
+        for (s, segment) in segments.enumerated() {
+            for (i, p) in segment.enumerated() where alongStart[s][i] > start && alongStart[s][i] < end {
+                line.append(p)
+            }
+        }
+        line.append(last)
+        return line
+    }
+
     /// The route point at a given route-km.
     func point(atAlongM target: Double) -> LatLon? {
         for (s, segment) in segments.enumerated() {

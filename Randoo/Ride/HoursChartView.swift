@@ -49,7 +49,7 @@ struct HoursChartView: View {
             VStack(alignment: .leading, spacing: 6) {
                 axis
                 ForEach(0..<7, id: \.self) { i in
-                    row(label: String(localized: String.LocalizationValue("hours.days.\(HoursText.dayKeys[i])")),
+                    row(label: Localized.string("hours.days.\(HoursText.dayKeys[i])"),
                         segments: HoursText.clean(week.days[i]), today: i == HoursText.todayIndex)
                 }
                 Divider().overlay(Theme.faint.opacity(0.4))

@@ -61,7 +61,7 @@ struct GuidanceOverlay: View {
             ? String(format: String(localized: "guide.to %@"), poiName)
             : String(localized: "guide.toRoute")
         guard !state.arrived, let bearing = state.bearing else { return target }
-        let compass = String(localized: String.LocalizationValue(GuideMath.compassKey(bearing)))
+        let compass = Localized.string(GuideMath.compassKey(bearing))
         return "\(target), \(compass)"
     }
 

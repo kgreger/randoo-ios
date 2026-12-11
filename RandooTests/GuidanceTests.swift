@@ -34,6 +34,20 @@ final class GuidanceTests: XCTestCase {
         XCTAssertTrue(GuideMath.toPoi(p, user: LatLon(lat: 48.002, lon: 9.0109)).arrived)
     }
 
+    func test_beforeTurnoffFollowsRouteFirst() {
+        let p = poi()
+        let user = LatLon(lat: 48, lon: 9.005)
+        let state = GuideMath.toPoi(p, user: user, route: route)
+        let toMeeting = Geo.haversineM(user, p.meeting_point)
+        XCTAssertEqual(state.remainingM, toMeeting + Geo.lengthM(p.connector_path), accuracy: 1)
+        XCTAssertEqual(state.bearing!, 90, accuracy: 1, "east along the route, not straight at the point")
+        XCTAssertEqual(state.line.first, user)
+        XCTAssertTrue(state.line.contains(p.meeting_point))
+        XCTAssertEqual(state.line.last, p.position)
+        // At the turn-off the point's own path takes over.
+        XCTAssertEqual(GuideMath.toPoi(p, user: p.meeting_point, route: route).bearing!, 0, accuracy: 1)
+    }
+
     func test_straightConnectorIsDashed() {
         XCTAssertTrue(GuideMath.toPoi(poi(routed: false), user: nil).dashed)
     }

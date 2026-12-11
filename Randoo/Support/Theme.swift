@@ -20,6 +20,8 @@ enum Theme {
     static let amber = Color(hex: 0xFFBD6B)
     static let onCoral = Color(hex: 0x241A30)
     static let row = Color(hex: 0x241B3A)
+    /// The sheet colour without transparency, for bars content scrolls under.
+    static let sheetSolid = Color(hex: 0x1E1632)
 
     static let coralHex = "#ff8f6b"
     static let coralHaloHex = "#ffd2c2"
