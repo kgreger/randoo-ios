@@ -93,6 +93,15 @@ struct Poi: Codable, Identifiable, Hashable {
 
     var position: LatLon { LatLon(lat: lat, lon: lon) }
 
+    /// The path from the route to the point. A routed connector ends at the
+    /// nearest spot on the path network, often a few metres short of the
+    /// point itself; that last bit is added so the line reaches the point.
+    var pathToPoi: [LatLon] {
+        guard connector_path.count >= 2 else { return [meeting_point, position] }
+        guard let last = connector_path.last, Geo.haversineM(last, position) > 2 else { return connector_path }
+        return connector_path + [position]
+    }
+
     static func == (a: Poi, b: Poi) -> Bool { a.id == b.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }

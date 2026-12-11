@@ -178,9 +178,7 @@ struct RideMapView: UIViewRepresentable {
 
             // Paths to the points: solid when routed, dashed when straight.
             let connectors: [MLNPolylineFeature] = ride.pois.compactMap { poi in
-                var coords = poi.connector_path.map(\.coordinate)
-                if coords.count < 2 { coords = [poi.meeting_point.coordinate, poi.position.coordinate] }
-                let feature = polyline(coords)
+                let feature = polyline(poi.pathToPoi.map(\.coordinate))
                 feature.attributes = ["id": poi.id, "routed": poi.is_routed]
                 return feature
             }
