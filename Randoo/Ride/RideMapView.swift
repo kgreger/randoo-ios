@@ -43,6 +43,9 @@ struct RideMapView: UIViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.applySelection(on: map)
         context.coordinator.applyGuide(on: map)
+        // Keeps the rider in the free space between the guidance cards.
+        let inset = guide == nil ? UIEdgeInsets.zero : UIEdgeInsets(top: 140, left: 0, bottom: 230, right: 0)
+        if map.contentInset != inset { map.setContentInset(inset, animated: true, completionHandler: nil) }
         if command != .none {
             let next = command
             DispatchQueue.main.async { command = .none }

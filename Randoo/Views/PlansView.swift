@@ -40,7 +40,7 @@ struct PlansView: View {
         NavigationLink(value: plan) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(plan.name).font(.headline).lineLimit(2)
+                    Text(plan.name).font(Theme.title(18)).lineLimit(2)
                     Spacer()
                     if plan.id == store.activePlanId {
                         Text("plans.ridingBadge")

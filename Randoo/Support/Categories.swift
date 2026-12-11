@@ -55,6 +55,20 @@ enum Categories {
     }
 }
 
+/// Short notes from the few tags a point carries, as in the web app's
+/// poiBadges.ts. Labels are "badges.<kind>".
+enum PoiBadges {
+    static func keys(for poi: Poi, categoryId: String) -> [String] {
+        let a = poi.attributes ?? [:]
+        var badges: [String] = []
+        if categoryId == "fuel_station", let shop = a["shop"], shop != "no" { badges.append("shop") }
+        if a["fee"] == "yes" { badges.append("fee") }
+        if categoryId == "spring", a["drinking_water"] != "yes" { badges.append("unchecked") }
+        if let seasonal = a["seasonal"], seasonal != "no" { badges.append("seasonal") }
+        return badges.map { "badges.\($0)" }
+    }
+}
+
 /// Looks up a key built at runtime. String(localized:) would turn an
 /// interpolated key into "prefix.%@" and miss it.
 enum Localized {

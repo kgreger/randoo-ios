@@ -22,6 +22,8 @@ struct NextPoisList: View {
         .scrollContentBackground(.hidden)
         .listSectionSpacing(.compact)
         .contentMargins(.top, 4, for: .scrollContent)
+        .background(Theme.sheetSolid)
+        .toolbarBackground(Theme.sheetSolid, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) {
             Picker("ride.filter", selection: $aheadOnly) {
                 Text("ride.ahead").tag(true)
@@ -47,7 +49,7 @@ struct PoiRow: View {
                 .background(Theme.onCoral, in: Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.poi.name ?? Categories.name(item.categoryId))
-                    .font(.body.weight(.medium))
+                    .font(Theme.title(17, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                 HStack(spacing: 6) {
@@ -94,15 +96,28 @@ struct PoiDetailView: View {
                         .foregroundStyle(Theme.amber)
                         .frame(width: 48, height: 48)
                         .background(Theme.onCoral, in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(poi.name ?? Categories.name(categoryId))
-                            .font(.title3.weight(.semibold))
+                            .font(Theme.title(22))
                         Text(Categories.name(categoryId))
                             .font(.subheadline)
                             .foregroundStyle(Theme.muted)
+                        let badges = PoiBadges.keys(for: poi, categoryId: categoryId)
+                        if !badges.isEmpty {
+                            HStack(spacing: 6) {
+                                ForEach(badges, id: \.self) { key in
+                                    Text(Localized.string(key))
+                                        .font(.caption.weight(.medium))
+                                        .padding(.horizontal, 8).padding(.vertical, 3)
+                                        .background(Theme.amber.opacity(0.18), in: Capsule())
+                                        .foregroundStyle(Theme.amber)
+                                }
+                            }
+                        }
                     }
                 }
                 .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
             }
             Section {
                 HStack(alignment: .top) {
@@ -142,17 +157,12 @@ struct PoiDetailView: View {
                     .padding(.vertical, 4)
                     .listRowBackground(Theme.row)
             }
-            if let attributes = poi.attributes, !attributes.isEmpty {
-                Section("poi.details") {
-                    ForEach(attributes.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
-                        LabeledContent(key, value: value).font(.footnote)
-                    }
-                    .listRowBackground(Theme.row)
-                }
-            }
         }
         .scrollContentBackground(.hidden)
-        .navigationTitle(poi.name ?? Categories.name(categoryId))
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 0, for: .scrollContent)
+        .background(Theme.sheetSolid)
+        .toolbarBackground(Theme.sheetSolid, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 

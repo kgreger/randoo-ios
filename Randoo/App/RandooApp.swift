@@ -6,6 +6,7 @@ struct RandooApp: App {
     @State private var plans: PlanStore
 
     init() {
+        Fonts.setUp()
         let auth = AuthService()
         _auth = State(initialValue: auth)
         _plans = State(initialValue: PlanStore(auth: auth))
