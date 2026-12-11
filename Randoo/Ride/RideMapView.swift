@@ -6,6 +6,7 @@ enum MapCommand: Equatable {
     case none
     case fitRoute
     case followUser
+    case followCourse
     case showPoi(String)
 }
 
@@ -15,6 +16,8 @@ enum MapCommand: Equatable {
 struct RideMapView: UIViewRepresentable {
     let ride: RideModel
     var selectedPoiId: String?
+    /// The line the guidance draws, nil when none is running.
+    var guide: GuideState?
     @Binding var command: MapCommand
     var onSelectPoi: (String?) -> Void
 
@@ -39,6 +42,7 @@ struct RideMapView: UIViewRepresentable {
     func updateUIView(_ map: MLNMapView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.applySelection(on: map)
+        context.coordinator.applyGuide(on: map)
         if command != .none {
             let next = command
             DispatchQueue.main.async { command = .none }
@@ -51,6 +55,7 @@ struct RideMapView: UIViewRepresentable {
         private var styleReady = false
         private var appliedSelection: String?
         private var didInitialFit = false
+        private var appliedGuide: GuideState?
 
         init(_ parent: RideMapView) { self.parent = parent }
 
@@ -59,6 +64,8 @@ struct RideMapView: UIViewRepresentable {
             addLayers(to: style)
             appliedSelection = nil
             applySelection(on: map)
+            appliedGuide = nil
+            applyGuide(on: map)
             if !didInitialFit {
                 didInitialFit = true
                 perform(.fitRoute, on: map)
@@ -84,6 +91,8 @@ struct RideMapView: UIViewRepresentable {
                 fit(all.map(\.coordinate), on: map)
             case .followUser:
                 map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
+            case .followCourse:
+                map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
             case .showPoi(let id):
                 guard let poi = parent.ride.pois.first(where: { $0.id == id }) else { return }
                 var coords = poi.connector_path.map(\.coordinate)
@@ -127,6 +136,23 @@ struct RideMapView: UIViewRepresentable {
             let predicate = NSPredicate(format: "id == %@", id)
             (style.layer(withIdentifier: "connector-selected") as? MLNLineStyleLayer)?.predicate = predicate
             (style.layer(withIdentifier: "poi-selected") as? MLNCircleStyleLayer)?.predicate = predicate
+        }
+
+        /// Redraws the guidance line and target when they change.
+        func applyGuide(on map: MLNMapView) {
+            guard styleReady, let style = map.style, appliedGuide != parent.guide else { return }
+            appliedGuide = parent.guide
+            guard let source = style.source(withIdentifier: "guide") as? MLNShapeSource else { return }
+            guard let guide = parent.guide, guide.line.count >= 2 else {
+                source.shape = MLNShapeCollectionFeature(shapes: [])
+                return
+            }
+            let line = polyline(guide.line.map(\.coordinate))
+            line.attributes = ["dashed": guide.dashed]
+            let target = MLNPointFeature()
+            target.coordinate = guide.target.coordinate
+            target.attributes = ["target": true]
+            source.shape = MLNShapeCollectionFeature(shapes: [line, target])
         }
 
         // MARK: Layers
@@ -181,6 +207,34 @@ struct RideMapView: UIViewRepresentable {
             selected.lineWidth = NSExpression(forConstantValue: 6)
             round(selected)
             style.addLayer(selected)
+
+            // Guidance: the line still to ride and its end, above the paths.
+            let guideSource = MLNShapeSource(identifier: "guide", shape: MLNShapeCollectionFeature(shapes: []))
+            style.addSource(guideSource)
+            let guideCasing = MLNLineStyleLayer(identifier: "guide-casing", source: guideSource)
+            guideCasing.lineColor = NSExpression(forConstantValue: UIColor(Theme.onCoral))
+            guideCasing.lineWidth = NSExpression(forConstantValue: 10)
+            round(guideCasing)
+            style.addLayer(guideCasing)
+            let guideSolid = MLNLineStyleLayer(identifier: "guide-solid", source: guideSource)
+            guideSolid.predicate = NSPredicate(format: "dashed == NO")
+            guideSolid.lineColor = NSExpression(forConstantValue: amber)
+            guideSolid.lineWidth = NSExpression(forConstantValue: 6)
+            round(guideSolid)
+            style.addLayer(guideSolid)
+            let guideDashed = MLNLineStyleLayer(identifier: "guide-dashed", source: guideSource)
+            guideDashed.predicate = NSPredicate(format: "dashed == YES")
+            guideDashed.lineColor = NSExpression(forConstantValue: amber)
+            guideDashed.lineWidth = NSExpression(forConstantValue: 6)
+            guideDashed.lineDashPattern = NSExpression(forConstantValue: [1.5, 1.5])
+            style.addLayer(guideDashed)
+            let guideTarget = MLNCircleStyleLayer(identifier: "guide-target", source: guideSource)
+            guideTarget.predicate = NSPredicate(format: "target == YES")
+            guideTarget.circleRadius = NSExpression(forConstantValue: 9)
+            guideTarget.circleColor = NSExpression(forConstantValue: coral)
+            guideTarget.circleStrokeColor = NSExpression(forConstantValue: UIColor(Theme.text))
+            guideTarget.circleStrokeWidth = NSExpression(forConstantValue: 3)
+            style.addLayer(guideTarget)
 
             // Points: a highlight ring for the selected one, then icons.
             for id in Set(ride.pois.map { ride.plan.categoryId(for: $0) }) {
