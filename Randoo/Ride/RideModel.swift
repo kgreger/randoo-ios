@@ -24,6 +24,7 @@ final class RideModel {
 
     private(set) var position: RoutePosition?
     private(set) var user: LatLon?
+    private(set) var speed = SpeedTracker()
     var selectedPoiId: String?
     var guidance: Guidance?
 
@@ -40,6 +41,7 @@ final class RideModel {
     func update(location: CLLocation) {
         let point = LatLon(lat: location.coordinate.latitude, lon: location.coordinate.longitude)
         user = point
+        speed.add(point, at: location.timestamp)
         position = route.track(point, lastAlongM: position?.alongM)
     }
 
@@ -63,6 +65,13 @@ final class RideModel {
 
     func endGuidance() {
         guidance = nil
+    }
+
+    /// Arrival at a point at the current pace; nil before the first fix.
+    func arrival(at poi: Poi, now: Date) -> ArrivalEstimate? {
+        guard let along = position?.alongM else { return nil }
+        return ArrivalMath.estimate(week: poi.hours_week, distanceM: ArrivalMath.distanceM(to: poi, riderAlongM: along),
+                                    averageMps: speed.averageMps, now: now)
     }
 
     func upcoming(aheadOnly: Bool) -> [UpcomingPoi] {
