@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Opening hours as text and as a 7×24 bar chart, rebuilt from the web app's
-/// hoursChart.ts. Display only: no "open now", no arrival time.
+/// hoursChart.ts, with a marker for the current time on today's bar.
 enum HoursText {
     static let dayMinutes = 1440
     static let dayKeys = ["mo", "tu", "we", "th", "fr", "sa", "su"]
@@ -32,7 +32,7 @@ enum HoursText {
     }
 
     /// Monday = 0, as in the stored week.
-    static var todayIndex: Int { (Calendar(identifier: .gregorian).component(.weekday, from: Date()) + 5) % 7 }
+    static var todayIndex: Int { OpeningHours.weekMinute(Date()) / dayMinutes }
 
     /// "Today 07:00–21:00" for lists; nil when only the raw value is known.
     static func today(_ poi: Poi) -> String? {
@@ -46,22 +46,8 @@ struct HoursChartView: View {
 
     var body: some View {
         if let week = poi.hours_week, week.isUsable {
-            VStack(alignment: .leading, spacing: 6) {
-                axis
-                ForEach(0..<7, id: \.self) { i in
-                    row(label: Localized.string("hours.days.\(HoursText.dayKeys[i])"),
-                        segments: HoursText.clean(week.days[i]), today: i == HoursText.todayIndex)
-                }
-                Divider().overlay(Theme.faint.opacity(0.4))
-                holiday(week.ph)
-                if week.seasonal == true {
-                    Text("hours.seasonal")
-                        .font(.caption)
-                        .foregroundStyle(Theme.amber)
-                }
-                Text("hours.source")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.faint)
+            TimelineView(.everyMinute) { context in
+                chart(week, now: OpeningHours.weekMinute(context.date))
             }
         } else if let raw = poi.opening_hours?.trimmingCharacters(in: .whitespaces), !raw.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -70,6 +56,28 @@ struct HoursChartView: View {
             }
         } else {
             Text("hours.none").foregroundStyle(Theme.faint)
+        }
+    }
+
+    private func chart(_ week: HoursWeek, now: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            axis
+            ForEach(0..<7, id: \.self) { i in
+                let today = i == now / HoursText.dayMinutes
+                row(label: Localized.string("hours.days.\(HoursText.dayKeys[i])"),
+                    segments: HoursText.clean(week.days[i]), today: today,
+                    nowMinute: today ? now % HoursText.dayMinutes : nil)
+            }
+            Divider().overlay(Theme.faint.opacity(0.4))
+            holiday(week.ph)
+            if week.seasonal == true {
+                Text("hours.seasonal")
+                    .font(.caption)
+                    .foregroundStyle(Theme.amber)
+            }
+            Text("hours.source")
+                .font(.caption2)
+                .foregroundStyle(Theme.faint)
         }
     }
 
@@ -91,14 +99,14 @@ struct HoursChartView: View {
         }
     }
 
-    private func row(label: String, segments: [HoursSegment], today: Bool) -> some View {
+    private func row(label: String, segments: [HoursSegment], today: Bool, nowMinute: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Text(label)
                     .font(.footnote.weight(today ? .bold : .regular))
                     .foregroundStyle(today ? Theme.text : Theme.muted)
                     .frame(width: labelWidth, alignment: .leading)
-                track(segments)
+                track(segments, nowMinute: nowMinute)
             }
             Text(segments.isEmpty ? String(localized: "hours.closed") : segments.map(HoursText.segment).joined(separator: ", "))
                 .font(.caption.monospacedDigit())
@@ -107,7 +115,9 @@ struct HoursChartView: View {
         }
     }
 
-    private func track(_ segments: [HoursSegment]) -> some View {
+    /// `nowMinute` draws the current time on the bar: a plain line with a
+    /// dark edge so it reads on the amber as well as on the empty track.
+    private func track(_ segments: [HoursSegment], nowMinute: Int? = nil) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.row)
@@ -126,6 +136,13 @@ struct HoursChartView: View {
                               : AnyShapeStyle(Theme.amber.opacity(seg.isUnknown ? 0.4 : 1)))
                         .frame(width: max(2, w))
                         .offset(x: x)
+                }
+                if let nowMinute {
+                    Capsule()
+                        .fill(Theme.text)
+                        .overlay(Capsule().stroke(Theme.onCoral, lineWidth: 1))
+                        .frame(width: 3, height: 18)
+                        .offset(x: geo.size.width * CGFloat(nowMinute) / CGFloat(HoursText.dayMinutes) - 1.5)
                 }
             }
         }
