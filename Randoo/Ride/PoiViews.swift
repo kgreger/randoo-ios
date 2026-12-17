@@ -47,6 +47,13 @@ struct PoiRow: View {
                 .foregroundStyle(Theme.amber)
                 .frame(width: 36, height: 36)
                 .background(Theme.onCoral, in: Circle())
+                .overlay(alignment: .bottomTrailing) {
+                    TimelineView(.everyMinute) { context in
+                        OpenStateBadge(state: OpeningHours.state(item.poi.hours_week, at: context.date,
+                                                                 holiday: Holidays.lookup(region: item.region)))
+                    }
+                    .offset(x: 4, y: 4)
+                }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.poi.name ?? Categories.name(item.categoryId))
                     .font(Theme.title(17, weight: .medium))
@@ -59,8 +66,21 @@ struct PoiRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
-                if let today = HoursText.today(item.poi) {
+                let holiday = Holidays.lookup(region: item.region)(Date())
+                if let today = HoursText.today(item.poi, holiday: holiday) {
                     Text(today).font(.caption).foregroundStyle(Theme.faint).lineLimit(1)
+                }
+                if let holiday, let region = item.region {
+                    // The badge on the icon already says what it means for the hours.
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar.badge.exclamationmark").imageScale(.small)
+                        Text(HolidayText.title(holiday, region: region))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.amber)
+                    .lineLimit(1)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text("\(String(localized: "holiday.short")): \(HolidayText.title(holiday, region: region)), \(HolidayText.hours(item.poi))"))
                 }
             }
             Spacer(minLength: 8)
@@ -119,6 +139,7 @@ struct PoiDetailView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
             }
+            holidayBanner(now: Date())
             Section {
                 HStack(alignment: .top) {
                     metric("poi.toTurnoff",
@@ -152,8 +173,19 @@ struct PoiDetailView: View {
             }
             .listRowBackground(Theme.row)
 
+            if ride.position != nil {
+                Section("arrival.title") {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        if let estimate = ride.arrival(at: poi, now: context.date) {
+                            ArrivalView(estimate: estimate, now: context.date)
+                        }
+                    }
+                    .listRowBackground(Theme.row)
+                }
+            }
+
             Section("hours.title") {
-                HoursChartView(poi: poi)
+                HoursChartView(poi: poi, region: ride.regions[poi.id])
                     .padding(.vertical, 4)
                     .listRowBackground(Theme.row)
             }
@@ -166,6 +198,21 @@ struct PoiDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
+    /// A public holiday where the point is, today or on the day of arrival.
+    @ViewBuilder
+    private func holidayBanner(now: Date) -> some View {
+        let region = ride.regions[poi.id]
+        let lookup = Holidays.lookup(region: region)
+        let arrival = ride.arrival(at: poi, now: now)?.arrival
+        if let region {
+            if let holiday = lookup(now) {
+                HolidayBanner(holiday: holiday, region: region, poi: poi, onArrival: false)
+            } else if let arrival, !Calendar.current.isDate(arrival, inSameDayAs: now), let holiday = lookup(arrival) {
+                HolidayBanner(holiday: holiday, region: region, poi: poi, onArrival: true)
+            }
+        }
+    }
+
     private func metric(_ title: LocalizedStringKey, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.caption).foregroundStyle(Theme.muted)
@@ -173,5 +220,168 @@ struct PoiDetailView: View {
                 .minimumScaleFactor(0.7).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Open, closed or unknown as a small mark on a point's icon. Each state has
+/// its own shape, so it does not rely on colour alone.
+struct OpenStateBadge: View {
+    let state: OpenState
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .bold))
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(Theme.onCoral, color)
+            .background(Circle().fill(Theme.onCoral).padding(-1.5))
+            .accessibilityLabel(Text(label))
+    }
+
+    private var symbol: String {
+        switch state {
+        case .open: "checkmark.circle.fill"
+        case .closed: "xmark.circle.fill"
+        case .unknown: "questionmark.circle.fill"
+        }
+    }
+
+    private var color: Color {
+        switch state {
+        case .open: Theme.open
+        case .closed: Theme.closed
+        case .unknown: Theme.faint.opacity(0.7)
+        }
+    }
+
+    private var label: LocalizedStringKey {
+        switch state {
+        case .open: "status.open"
+        case .closed: "status.closed"
+        case .unknown: "status.unknown"
+        }
+    }
+}
+
+/// "Open now?" and "still open when I get there?" in the point's details.
+struct ArrivalView: View {
+    let estimate: ArrivalEstimate
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                OpenStateBadge(state: estimate.now)
+                Text(nowText).font(.subheadline).foregroundStyle(Theme.text)
+            }
+            if let arrival = estimate.arrival {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(String(format: String(localized: "arrival.eta %@"), clock(arrival)))
+                            .font(Theme.number(22))
+                            .foregroundStyle(Theme.text)
+                        if let state = estimate.atArrival {
+                            Text(atArrivalText(state))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(color(state))
+                        }
+                    }
+                    Text(String(format: String(localized: "arrival.basis %@ %@"),
+                                speed(estimate.distanceM / arrival.timeIntervalSince(now)),
+                                DistanceText.short(estimate.distanceM)))
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                }
+            } else {
+                Text("arrival.needsRiding").font(.caption).foregroundStyle(Theme.muted)
+            }
+            if let required = estimate.requiredMps, case .open(let closesIn?) = estimate.now {
+                Text(required > ArrivalMath.reachableMps
+                     ? String(format: String(localized: "arrival.outOfReach %@"), duration(closesIn))
+                     : String(format: String(localized: "arrival.required %@ %@"), duration(closesIn), speed(required)))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var nowText: String {
+        switch estimate.now {
+        case .open(let closesIn?):
+            String(format: String(localized: "arrival.openUntil %@ %@"), clock(minutes: closesIn), duration(closesIn))
+        case .open(nil): String(localized: "arrival.alwaysOpen")
+        case .closed(let opensIn?): String(format: String(localized: "arrival.closedUntil %@"), clock(minutes: opensIn))
+        case .closed(nil): String(localized: "arrival.closedWeek")
+        case .unknown: String(localized: "arrival.unknownNow")
+        }
+    }
+
+    private func atArrivalText(_ state: OpenState) -> String {
+        switch state {
+        case .open: String(localized: "arrival.thenOpen")
+        case .closed(let opensIn?):
+            String(format: String(localized: "arrival.thenClosedOpens %@"),
+                   clock(estimate.arrival!.addingTimeInterval(Double(opensIn) * 60)))
+        case .closed(nil): String(localized: "arrival.thenClosed")
+        case .unknown: String(localized: "arrival.thenUnknown")
+        }
+    }
+
+    private func color(_ state: OpenState) -> Color {
+        switch state {
+        case .open: Theme.open
+        case .closed: Theme.closed
+        case .unknown: Theme.faint
+        }
+    }
+
+    /// The time, with the weekday when it is not today.
+    private func clock(_ date: Date) -> String {
+        Calendar.current.isDate(date, inSameDayAs: now)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+    }
+    private func clock(minutes: Int) -> String { clock(now.addingTimeInterval(Double(minutes) * 60)) }
+
+    private func duration(_ minutes: Int) -> String {
+        minutes < 60 ? "\(minutes) min" : String(format: "%d:%02d h", minutes / 60, minutes % 60)
+    }
+
+    private func speed(_ mps: Double) -> String {
+        (mps * 3.6).formatted(.number.precision(.fractionLength(0))) + " km/h"
+    }
+}
+
+/// A public holiday at the point, set apart so it is not missed: the hours
+/// may not be the usual ones.
+struct HolidayBanner: View {
+    let holiday: Holiday
+    let region: String
+    let poi: Poi
+    let onArrival: Bool
+
+    var body: some View {
+        Section {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "calendar.badge.exclamationmark")
+                    .font(.title2)
+                    .foregroundStyle(Theme.amber)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(format: String(localized: onArrival ? "holiday.onArrival %@" : "holiday.today %@"),
+                                HolidayText.region(region)))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.amber)
+                    Text(HolidayText.title(holiday, region: region))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.text)
+                    Text(HolidayText.hours(poi))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+            .listRowBackground(Theme.amber.opacity(0.16))
+        }
     }
 }

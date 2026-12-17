@@ -22,6 +22,9 @@ enum Theme {
     static let amber = Color(hex: 0xFFBD6B)
     static let onCoral = Color(hex: 0x241A30)
     static let row = Color(hex: 0x241B3A)
+    /// Opening-hours state: open and closed.
+    static let open = Color(hex: 0x7FD8A4)
+    static let closed = Color(hex: 0xFF6F7D)
     /// The sheet colour without transparency, for bars content scrolls under.
     static let sheetSolid = Color(hex: 0x1E1632)
 
