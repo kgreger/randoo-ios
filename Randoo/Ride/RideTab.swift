@@ -57,6 +57,7 @@ struct RideView: View {
             if let guidance = ride.guidance, let guide {
                 GuidanceOverlay(ride: ride, guidance: guidance, state: guide,
                                 direction: orientation == .headingUp ? location.direction : nil,
+                                orientationButton: orientationButton,
                                 onReturn: {
                                     ride.startReturn()
                                     command = .follow
@@ -70,6 +71,7 @@ struct RideView: View {
                     VStack(spacing: 10) {
                         mapButton("location.fill") { command = .follow }
                         mapButton("point.topleft.down.to.point.bottomright.curvepath") { command = .fitRoute }
+                        orientationButton
                     }
                 }
                 .padding(.horizontal, 12)
@@ -150,6 +152,13 @@ struct RideView: View {
                 .foregroundStyle(Theme.coral)
                 .frame(width: 48, height: 48)
                 .background(Theme.sheet, in: Circle())
+        }
+    }
+
+    private var orientationButton: MapOrientationButton {
+        MapOrientationButton(orientation: orientation) {
+            orientation = orientation.toggled
+            command = .orient(orientation)
         }
     }
 

@@ -8,6 +8,8 @@ struct GuidanceOverlay: View {
     let state: GuideState
     /// Where the rider faces, to turn the arrow; nil shows it north-up.
     let direction: Double?
+    /// Sits on the map below the top card, on the right.
+    let orientationButton: MapOrientationButton
     var onReturn: () -> Void
     /// Cancel: back to the point's details.
     var onEnd: () -> Void
@@ -19,8 +21,12 @@ struct GuidanceOverlay: View {
     }
 
     var body: some View {
-        VStack {
+        VStack(spacing: 10) {
             topCard
+            HStack {
+                Spacer()
+                orientationButton
+            }
             Spacer()
             bottomCard
         }
