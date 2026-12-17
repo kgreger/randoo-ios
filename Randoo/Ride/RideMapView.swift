@@ -146,8 +146,11 @@ struct RideMapView: UIViewRepresentable {
             guard let box = CameraFrame.bounds(points, minSpanM: minSpanM) else { return }
             map.userTrackingMode = .none
             let bottom = max(160, map.bounds.height * 0.45)
-            let camera = map.cameraThatFitsCoordinateBounds(
-                MLNCoordinateBounds(sw: box.sw.coordinate, ne: box.ne.coordinate),
+            // Overviews are north up, whatever the orientation while riding.
+            let northUp = map.camera
+            northUp.heading = 0
+            let camera = map.camera(
+                northUp, fitting: MLNCoordinateBounds(sw: box.sw.coordinate, ne: box.ne.coordinate),
                 edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: bottom, right: 40))
             map.setCamera(camera, animated: true)
         }
