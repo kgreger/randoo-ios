@@ -140,3 +140,13 @@ final class RegionMapTests: XCTestCase {
         XCTAssertNil(map.region(at: LatLon(lat: 48.8566, lon: 2.3522)), "Paris")
     }
 }
+
+final class RoundTheClockHolidayTests: XCTestCase {
+    func test_roundTheClockIgnoresHolidays() {
+        let always = HoursWeek(v: 1, ws: "2026-12-14",
+                               days: Array(repeating: [HoursSegment(s: 0, e: 1440, c: nil, u: nil, oe: nil)], count: 7),
+                               ph: nil, seasonal: nil)
+        let christmas = Holiday(key: "holiday.christmas", limited: false)
+        XCTAssertEqual(OpeningHours.dayHours(always, weekday: 4, holiday: christmas), .segments(always.days[4]))
+    }
+}

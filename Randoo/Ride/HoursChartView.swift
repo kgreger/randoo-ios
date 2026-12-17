@@ -62,9 +62,13 @@ enum HolidayText {
             : name(holiday)
     }
 
-    /// What the point's value says about holidays.
-    static func hours(_ poi: Poi) -> String {
+    /// What the point's value says about holidays; `short` for list rows.
+    static func hours(_ poi: Poi, short: Bool = false) -> String {
+        if let week = poi.hours_week, week.isUsable, OpeningHours.isRoundTheClock(week) {
+            return String(localized: short ? "holiday.hoursAlwaysShort" : "holiday.hoursAlways")
+        }
         guard let week = poi.hours_week, week.isUsable, let ph = week.ph else {
+            if short { return String(localized: "holiday.hoursUnknownShort") }
             return String(localized: "holiday.hoursUnknown")
         }
         let segments = HoursText.clean(ph)

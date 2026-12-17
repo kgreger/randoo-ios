@@ -1616,6 +1616,40 @@
         }
       }
     },
+    "holiday.hoursAlways": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open round the clock, holidays included"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rund um die Uhr, auch an Feiertagen"
+          }
+        }
+      }
+    },
+    "holiday.hoursAlwaysShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "open round the clock"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rund um die Uhr"
+          }
+        }
+      }
+    },
     "holiday.hoursClosed": {
       "extractionState": "manual",
       "localizations": {
@@ -1663,6 +1697,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für Feiertage nichts angegeben, Zeiten können abweichen"
+          }
+        }
+      }
+    },
+    "holiday.hoursUnknownShort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hours may differ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeiten unklar"
           }
         }
       }
