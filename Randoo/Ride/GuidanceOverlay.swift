@@ -6,8 +6,8 @@ struct GuidanceOverlay: View {
     let ride: RideModel
     let guidance: Guidance
     let state: GuideState
-    /// Where the rider faces, to turn the arrow; nil shows it north-up.
-    let direction: Double?
+    /// How the map is turned; the arrow points the way on the screen.
+    let mapHeading: MapHeading
     /// Sits on the map below the top card, on the right.
     let orientationButton: MapOrientationButton
     var onReturn: () -> Void
@@ -79,7 +79,7 @@ struct GuidanceOverlay: View {
 
     private var arrowAngle: Double {
         guard let bearing = state.bearing else { return 0 }
-        return bearing - (direction ?? 0)
+        return bearing - mapHeading.direction
     }
 
     private var bottomCard: some View {

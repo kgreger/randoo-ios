@@ -8,7 +8,18 @@ enum MapOrientation: String, CaseIterable {
 
     static let storageKey = "mapOrientation"
 
-    var toggled: MapOrientation {
-        self == .headingUp ? .northUp : .headingUp
+    /// Up to this many degrees off north still counts as north up.
+    static let northToleranceDeg = 0.5
+
+    static func isNorthUp(_ mapDirection: Double) -> Bool {
+        let d = mapDirection.truncatingRemainder(dividingBy: 360)
+        return abs(d) <= northToleranceDeg || abs(d) >= 360 - northToleranceDeg
+    }
+
+    /// What a tap on the compass button switches to. Only a map that shows
+    /// north up turns to the direction of travel; a map in the direction of
+    /// travel or turned by hand goes north up.
+    static func next(mapDirection: Double, followingCourse: Bool) -> MapOrientation {
+        !followingCourse && isNorthUp(mapDirection) ? .headingUp : .northUp
     }
 }
