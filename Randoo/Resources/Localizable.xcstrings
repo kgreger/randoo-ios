@@ -1446,6 +1446,40 @@
         }
       }
     },
+    "map.orientation.toHeading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map faces north. Turn to direction of travel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karte nach Norden. In Fahrtrichtung drehen"
+          }
+        }
+      }
+    },
+    "map.orientation.toNorth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Map is turned. Turn north up"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karte gedreht. Nach Norden drehen"
+          }
+        }
+      }
+    },
     "plans.check.order": {
       "extractionState": "manual",
       "localizations": {

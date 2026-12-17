@@ -9,14 +9,6 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private(set) var location: CLLocation?
     private(set) var authorization: CLAuthorizationStatus
-    /// Where the phone points, degrees from north.
-    private(set) var heading: Double?
-
-    /// The direction of travel when moving, else where the phone points.
-    var direction: Double? {
-        if let location, location.course >= 0, location.speed > 2 { return location.course }
-        return heading
-    }
 
     override init() {
         authorization = manager.authorizationStatus
@@ -32,18 +24,10 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             manager.requestWhenInUseAuthorization()
         }
         manager.startUpdatingLocation()
-        if CLLocationManager.headingAvailable() { manager.startUpdatingHeading() }
     }
 
     func stop() {
         manager.stopUpdatingLocation()
-        manager.stopUpdatingHeading()
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        guard newHeading.headingAccuracy >= 0 else { return }
-        let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        Task { @MainActor in self.heading = value }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

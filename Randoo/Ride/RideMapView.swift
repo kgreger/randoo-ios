@@ -5,8 +5,11 @@ import SwiftUI
 enum MapCommand: Equatable {
     case none
     case fitRoute
-    case followUser
-    case followCourse
+    /// Follow the rider, turned the way the orientation setting says.
+    case follow
+    /// The compass button: follow in that orientation, or only turn the
+    /// map north when it is not following.
+    case orient(MapOrientation)
     case showPoi(String)
 }
 
@@ -18,6 +21,9 @@ struct RideMapView: UIViewRepresentable {
     var selectedPoiId: String?
     /// The line the guidance draws, nil when none is running.
     var guide: GuideState?
+    var orientation: MapOrientation
+    /// Written whenever the map turns or changes how it follows.
+    let heading: MapHeading
     @Binding var command: MapCommand
     var onSelectPoi: (String?) -> Void
 
@@ -29,8 +35,8 @@ struct RideMapView: UIViewRepresentable {
         map.backgroundColor = UIColor(Theme.background)
         map.showsUserLocation = true
         map.tintColor = UIColor(Theme.coral)
-        map.compassViewPosition = .topRight
-        map.compassViewMargins = CGPoint(x: 12, y: 110)
+        // The orientation button shows the mode and turns the map north.
+        map.compassView.compassVisibility = .hidden
         map.attributionButton.isHidden = true
         map.logoView.isHidden = true
         map.allowsRotating = true
@@ -59,6 +65,9 @@ struct RideMapView: UIViewRepresentable {
         private var appliedSelection: String?
         private var didInitialFit = false
         private var appliedGuide: GuideState?
+        /// Retries left while the map turns north after leaving
+        /// followWithCourse; a location update can stop the turn halfway.
+        private var northRetries = 0
 
         init(_ parent: RideMapView) { self.parent = parent }
 
@@ -91,10 +100,15 @@ struct RideMapView: UIViewRepresentable {
                 break
             case .fitRoute:
                 fit(parent.ride.route.segments.flatMap { $0 }, on: map)
-            case .followUser:
-                map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
-            case .followCourse:
-                map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
+            case .follow:
+                follow(parent.orientation, on: map)
+            case .orient(let orientation):
+                if orientation == .northUp && map.userTrackingMode == .none {
+                    // Not following: only turn, don't jump to the rider.
+                    map.resetNorth()
+                } else {
+                    follow(orientation, on: map)
+                }
             case .showPoi(let id):
                 guard let poi = parent.ride.pois.first(where: { $0.id == id }) else { return }
                 var user: LatLon?
@@ -106,14 +120,59 @@ struct RideMapView: UIViewRepresentable {
             }
         }
 
+        private func follow(_ orientation: MapOrientation, on map: MLNMapView) {
+            switch orientation {
+            case .headingUp:
+                map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
+            case .northUp:
+                map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
+                // Leaving followWithCourse keeps the last rotation.
+                if map.direction != 0 {
+                    northRetries = 5
+                    map.setDirection(0, animated: true)
+                }
+            }
+        }
+
+        func mapViewRegionIsChanging(_ map: MLNMapView) {
+            report(direction: map.direction)
+        }
+
+        func mapView(_ map: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            report(direction: map.direction)
+            guard northRetries > 0 else { return }
+            guard map.userTrackingMode == .follow, map.direction != 0 else {
+                northRetries = 0
+                return
+            }
+            northRetries -= 1
+            // Not from inside the callback: turning here calls it again.
+            DispatchQueue.main.async { map.setDirection(0, animated: true) }
+        }
+
+        func mapView(_ map: MLNMapView, didChange mode: MLNUserTrackingMode, animated: Bool) {
+            let heading = parent.heading
+            DispatchQueue.main.async { heading.followingCourse = mode == .followWithCourse }
+        }
+
+        /// Async, since the camera can also move during a SwiftUI update.
+        private func report(direction: Double) {
+            let heading = parent.heading
+            guard heading.direction != direction else { return }
+            DispatchQueue.main.async { heading.direction = direction }
+        }
+
         /// Frames the points in the space the top bar and the sheet leave
         /// free. A minimum span keeps a short path from zooming in too far.
         private func fit(_ points: [LatLon], on map: MLNMapView, minSpanM: Double = 0) {
             guard let box = CameraFrame.bounds(points, minSpanM: minSpanM) else { return }
             map.userTrackingMode = .none
             let bottom = max(160, map.bounds.height * 0.45)
-            let camera = map.cameraThatFitsCoordinateBounds(
-                MLNCoordinateBounds(sw: box.sw.coordinate, ne: box.ne.coordinate),
+            // Overviews are north up, whatever the orientation while riding.
+            let northUp = map.camera
+            northUp.heading = 0
+            let camera = map.camera(
+                northUp, fitting: MLNCoordinateBounds(sw: box.sw.coordinate, ne: box.ne.coordinate),
                 edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: bottom, right: 40))
             map.setCamera(camera, animated: true)
         }
