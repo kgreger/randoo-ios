@@ -36,8 +36,8 @@ struct RideMapView: UIViewRepresentable {
         map.backgroundColor = UIColor(Theme.background)
         map.showsUserLocation = true
         map.tintColor = UIColor(Theme.coral)
-        map.compassViewPosition = .topRight
-        map.compassViewMargins = CGPoint(x: 12, y: 110)
+        // The orientation button shows the mode and turns the map north.
+        map.compassView.compassVisibility = .hidden
         map.attributionButton.isHidden = true
         map.logoView.isHidden = true
         map.allowsRotating = true
