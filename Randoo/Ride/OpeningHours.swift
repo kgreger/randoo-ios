@@ -40,13 +40,22 @@ enum OpeningHours {
     /// The hours that apply on a day: the weekday's, or on a public holiday
     /// the value's own holiday hours. A holiday the value says nothing about,
     /// or one only part of the region keeps, leaves the day unknown, unless
-    /// the holiday hours are the weekday's anyway.
+    /// the holiday hours are the weekday's anyway. Round the clock ("24/7")
+    /// includes holidays.
     static func dayHours(_ week: HoursWeek, weekday: Int, holiday: Holiday?) -> DayHours {
         let regular = week.days[weekday]
-        guard let holiday else { return .segments(regular) }
+        guard let holiday, !isRoundTheClock(week) else { return .segments(regular) }
         guard let ph = week.ph else { return .unknown }
         if HoursText.clean(ph) == HoursText.clean(regular) { return .segments(regular) }
         return holiday.limited ? .unknown : .segments(ph)
+    }
+
+    /// Open all day every day, with nothing unclear.
+    static func isRoundTheClock(_ week: HoursWeek) -> Bool {
+        week.days.allSatisfy { day in
+            let clean = HoursText.clean(day)
+            return clean.count == 1 && clean[0].s == 0 && clean[0].e == dayMinutes && !clean[0].isUnknown && !clean[0].isOpenEnd
+        }
     }
 
     /// The state at a date, read in the calendar's time zone. `holiday` tells

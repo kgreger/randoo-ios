@@ -72,13 +72,13 @@ struct PoiRow: View {
                 }
                 if let holiday, let region = item.region {
                     Label {
-                        Text("\(HolidayText.title(holiday, region: region)) · \(HolidayText.hours(item.poi))")
+                        Text("\(HolidayText.title(holiday, region: region)) · \(HolidayText.hours(item.poi, short: true))")
                     } icon: {
                         Image(systemName: "calendar.badge.exclamationmark")
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.amber)
-                    .lineLimit(2)
+                    .lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
