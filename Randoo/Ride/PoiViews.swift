@@ -71,14 +71,16 @@ struct PoiRow: View {
                     Text(today).font(.caption).foregroundStyle(Theme.faint).lineLimit(1)
                 }
                 if let holiday, let region = item.region {
-                    Label {
-                        Text("\(HolidayText.title(holiday, region: region)) · \(HolidayText.hours(item.poi, short: true))")
-                    } icon: {
-                        Image(systemName: "calendar.badge.exclamationmark")
+                    // The badge on the icon already says what it means for the hours.
+                    HStack(spacing: 4) {
+                        Image(systemName: "calendar.badge.exclamationmark").imageScale(.small)
+                        Text(HolidayText.title(holiday, region: region))
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.amber)
                     .lineLimit(1)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text("\(String(localized: "holiday.short")): \(HolidayText.title(holiday, region: region)), \(HolidayText.hours(item.poi))"))
                 }
             }
             Spacer(minLength: 8)
@@ -137,6 +139,7 @@ struct PoiDetailView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
             }
+            holidayBanner(now: Date())
             Section {
                 HStack(alignment: .top) {
                     metric("poi.toTurnoff",
@@ -169,8 +172,6 @@ struct PoiDetailView: View {
                 Text("poi.returnMode")
             }
             .listRowBackground(Theme.row)
-
-            holidayBanner(now: Date())
 
             if ride.position != nil {
                 Section("arrival.title") {
