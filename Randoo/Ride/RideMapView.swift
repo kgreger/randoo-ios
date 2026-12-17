@@ -5,8 +5,11 @@ import SwiftUI
 enum MapCommand: Equatable {
     case none
     case fitRoute
-    case followUser
-    case followCourse
+    /// Follow the rider, turned the way the orientation setting says.
+    case follow
+    /// The orientation button: switch following over, or only turn the
+    /// map north when it is not following.
+    case orient(MapOrientation)
     case showPoi(String)
 }
 
@@ -18,8 +21,12 @@ struct RideMapView: UIViewRepresentable {
     var selectedPoiId: String?
     /// The line the guidance draws, nil when none is running.
     var guide: GuideState?
+    var orientation: MapOrientation
     @Binding var command: MapCommand
     var onSelectPoi: (String?) -> Void
+    /// MapLibre changed how it follows (a rotating gesture, the user's own
+    /// pan), reported so the orientation button stays in step.
+    var onOrientationChange: (MapOrientation) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -91,10 +98,14 @@ struct RideMapView: UIViewRepresentable {
                 break
             case .fitRoute:
                 fit(parent.ride.route.segments.flatMap { $0 }, on: map)
-            case .followUser:
-                map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
-            case .followCourse:
-                map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
+            case .follow:
+                follow(parent.orientation, on: map)
+            case .orient(let orientation):
+                if orientation == .northUp && map.userTrackingMode == .none {
+                    map.resetNorth()
+                } else {
+                    follow(orientation, on: map)
+                }
             case .showPoi(let id):
                 guard let poi = parent.ride.pois.first(where: { $0.id == id }) else { return }
                 var user: LatLon?
@@ -104,6 +115,29 @@ struct RideMapView: UIViewRepresentable {
                 }
                 fit(CameraFrame.points(for: poi, user: user), on: map, minSpanM: CameraFrame.poiMinSpanM)
             }
+        }
+
+        private func follow(_ orientation: MapOrientation, on map: MLNMapView) {
+            switch orientation {
+            case .headingUp:
+                map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
+            case .northUp:
+                map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
+                // Leaving followWithCourse keeps the last rotation.
+                if map.direction != 0 { map.setDirection(0, animated: true) }
+            }
+        }
+
+        func mapView(_ map: MLNMapView, didChange mode: MLNUserTrackingMode, animated: Bool) {
+            let orientation: MapOrientation
+            switch mode {
+            case .follow: orientation = .northUp
+            case .followWithCourse: orientation = .headingUp
+            default: return
+            }
+            guard orientation != parent.orientation else { return }
+            let report = parent.onOrientationChange
+            DispatchQueue.main.async { report(orientation) }
         }
 
         /// Frames the points in the space the top bar and the sheet leave

@@ -42,21 +42,24 @@ struct RideView: View {
     @State private var path: [Poi] = []
     @State private var aheadOnly = true
     @State private var detent: PresentationDetent = .fraction(0.3)
+    @AppStorage(MapOrientation.storageKey) private var orientation: MapOrientation = .headingUp
 
     var body: some View {
         let guide = ride.guide
         ZStack(alignment: .top) {
-            RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, command: $command) { id in
+            RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, orientation: orientation,
+                        command: $command) { id in
                 guard ride.guidance == nil else { return }
                 select(id.flatMap { id in ride.pois.first { $0.id == id } })
-            }
+            } onOrientationChange: { orientation = $0 }
             .ignoresSafeArea()
 
             if let guidance = ride.guidance, let guide {
-                GuidanceOverlay(ride: ride, guidance: guidance, state: guide, direction: location.direction,
+                GuidanceOverlay(ride: ride, guidance: guidance, state: guide,
+                                direction: orientation == .headingUp ? location.direction : nil,
                                 onReturn: {
                                     ride.startReturn()
-                                    command = .followCourse
+                                    command = .follow
                                 },
                                 onEnd: endGuidance,
                                 onDone: finishGuidance)
@@ -65,7 +68,7 @@ struct RideView: View {
                     planCapsule
                     Spacer()
                     VStack(spacing: 10) {
-                        mapButton("location.fill") { command = .followUser }
+                        mapButton("location.fill") { command = .follow }
                         mapButton("point.topleft.down.to.point.bottomright.curvepath") { command = .fitRoute }
                     }
                 }
@@ -102,7 +105,7 @@ struct RideView: View {
                 .navigationDestination(for: Poi.self) { poi in
                     PoiDetailView(ride: ride, poi: poi) { mode in
                         ride.startGuidance(to: poi, mode: mode)
-                        command = .followCourse
+                        command = .follow
                     }
                 }
         }
@@ -153,7 +156,7 @@ struct RideView: View {
     private func endGuidance() {
         let poi = ride.guidance?.poi
         ride.endGuidance()
-        if let poi { select(poi) } else { command = .followUser }
+        if let poi { select(poi) } else { command = .follow }
     }
 
     /// Back on the route: the list of what comes next, following the rider.
@@ -162,7 +165,7 @@ struct RideView: View {
         ride.selectedPoiId = nil
         path = []
         detent = .fraction(0.3)
-        command = .followUser
+        command = .follow
     }
 
     private func select(_ poi: Poi?) {
