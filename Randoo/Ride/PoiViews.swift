@@ -49,7 +49,8 @@ struct PoiRow: View {
                 .background(Theme.onCoral, in: Circle())
                 .overlay(alignment: .bottomTrailing) {
                     TimelineView(.everyMinute) { context in
-                        OpenStateBadge(state: OpeningHours.state(item.poi.hours_week, at: context.date))
+                        OpenStateBadge(state: OpeningHours.state(item.poi.hours_week, at: context.date,
+                                                                 holiday: Holidays.lookup(region: item.region)))
                     }
                     .offset(x: 4, y: 4)
                 }
@@ -65,8 +66,19 @@ struct PoiRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
-                if let today = HoursText.today(item.poi) {
+                let holiday = Holidays.lookup(region: item.region)(Date())
+                if let today = HoursText.today(item.poi, holiday: holiday) {
                     Text(today).font(.caption).foregroundStyle(Theme.faint).lineLimit(1)
+                }
+                if let holiday, let region = item.region {
+                    Label {
+                        Text("\(HolidayText.title(holiday, region: region)) · \(HolidayText.hours(item.poi))")
+                    } icon: {
+                        Image(systemName: "calendar.badge.exclamationmark")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.amber)
+                    .lineLimit(2)
                 }
             }
             Spacer(minLength: 8)
@@ -158,6 +170,8 @@ struct PoiDetailView: View {
             }
             .listRowBackground(Theme.row)
 
+            holidayBanner(now: Date())
+
             if ride.position != nil {
                 Section("arrival.title") {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -170,7 +184,7 @@ struct PoiDetailView: View {
             }
 
             Section("hours.title") {
-                HoursChartView(poi: poi)
+                HoursChartView(poi: poi, region: ride.regions[poi.id])
                     .padding(.vertical, 4)
                     .listRowBackground(Theme.row)
             }
@@ -181,6 +195,21 @@ struct PoiDetailView: View {
         .background(Theme.sheetSolid)
         .toolbarBackground(Theme.sheetSolid, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// A public holiday where the point is, today or on the day of arrival.
+    @ViewBuilder
+    private func holidayBanner(now: Date) -> some View {
+        let region = ride.regions[poi.id]
+        let lookup = Holidays.lookup(region: region)
+        let arrival = ride.arrival(at: poi, now: now)?.arrival
+        if let region {
+            if let holiday = lookup(now) {
+                HolidayBanner(holiday: holiday, region: region, poi: poi, onArrival: false)
+            } else if let arrival, !Calendar.current.isDate(arrival, inSameDayAs: now), let holiday = lookup(arrival) {
+                HolidayBanner(holiday: holiday, region: region, poi: poi, onArrival: true)
+            }
+        }
     }
 
     private func metric(_ title: LocalizedStringKey, value: String) -> some View {
@@ -319,5 +348,39 @@ struct ArrivalView: View {
 
     private func speed(_ mps: Double) -> String {
         (mps * 3.6).formatted(.number.precision(.fractionLength(0))) + " km/h"
+    }
+}
+
+/// A public holiday at the point, set apart so it is not missed: the hours
+/// may not be the usual ones.
+struct HolidayBanner: View {
+    let holiday: Holiday
+    let region: String
+    let poi: Poi
+    let onArrival: Bool
+
+    var body: some View {
+        Section {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "calendar.badge.exclamationmark")
+                    .font(.title2)
+                    .foregroundStyle(Theme.amber)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(String(format: String(localized: onArrival ? "holiday.onArrival %@" : "holiday.today %@"),
+                                HolidayText.region(region)))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.amber)
+                    Text(HolidayText.title(holiday, region: region))
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.text)
+                    Text(HolidayText.hours(poi))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                }
+            }
+            .padding(.vertical, 4)
+            .accessibilityElement(children: .combine)
+            .listRowBackground(Theme.amber.opacity(0.16))
+        }
     }
 }

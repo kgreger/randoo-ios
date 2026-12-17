@@ -35,19 +35,54 @@ enum HoursText {
     static var todayIndex: Int { OpeningHours.weekMinute(Date()) / dayMinutes }
 
     /// "Today 07:00–21:00" for lists; nil when only the raw value is known.
-    static func today(_ poi: Poi) -> String? {
+    /// On a holiday with hours of its own, those.
+    static func today(_ poi: Poi, holiday: Holiday? = nil) -> String? {
         guard let week = poi.hours_week, week.isUsable else { return nil }
-        return String(format: String(localized: "hours.today %@"), day(week.days[todayIndex]))
+        var segments = week.days[todayIndex]
+        if case .segments(let own) = OpeningHours.dayHours(week, weekday: todayIndex, holiday: holiday) { segments = own }
+        return String(format: String(localized: "hours.today %@"), day(segments))
+    }
+}
+
+/// How a public holiday shows up for a point.
+enum HolidayText {
+    static func name(_ holiday: Holiday) -> String { Localized.string(holiday.key) }
+
+    static func region(_ id: String) -> String {
+        let key = "region.\(id)"
+        let value = Localized.string(key)
+        return value == key ? id : value
+    }
+
+    /// "Christmas Day" or, kept only in parts of the region, "Assumption
+    /// (not everywhere in Bavaria)".
+    static func title(_ holiday: Holiday, region: String) -> String {
+        holiday.limited
+            ? String(format: String(localized: "holiday.limited %@ %@"), name(holiday), self.region(region))
+            : name(holiday)
+    }
+
+    /// What the point's value says about holidays.
+    static func hours(_ poi: Poi) -> String {
+        guard let week = poi.hours_week, week.isUsable, let ph = week.ph else {
+            return String(localized: "holiday.hoursUnknown")
+        }
+        let segments = HoursText.clean(ph)
+        return segments.isEmpty
+            ? String(localized: "holiday.hoursClosed")
+            : String(format: String(localized: "holiday.hoursOwn %@"), HoursText.day(segments))
     }
 }
 
 struct HoursChartView: View {
     let poi: Poi
+    /// Holiday region of the point; marks holidays in the coming week.
+    var region: String? = nil
 
     var body: some View {
         if let week = poi.hours_week, week.isUsable {
             TimelineView(.everyMinute) { context in
-                chart(week, now: OpeningHours.weekMinute(context.date))
+                chart(week, now: OpeningHours.weekMinute(context.date), holidays: holidayDays(from: context.date))
             }
         } else if let raw = poi.opening_hours?.trimmingCharacters(in: .whitespaces), !raw.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -59,14 +94,25 @@ struct HoursChartView: View {
         }
     }
 
-    private func chart(_ week: HoursWeek, now: Int) -> some View {
+    /// Weekdays (Monday = 0) that are public holidays where the point is,
+    /// today and the six days after.
+    private func holidayDays(from date: Date) -> Set<Int> {
+        let lookup = Holidays.lookup(region: region)
+        let today = OpeningHours.weekMinute(date) / HoursText.dayMinutes
+        return Set((0..<7).compactMap { offset in
+            let day = Calendar.current.date(byAdding: .day, value: offset, to: date) ?? date
+            return lookup(day) == nil ? nil : (today + offset) % 7
+        })
+    }
+
+    private func chart(_ week: HoursWeek, now: Int, holidays: Set<Int>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             axis
             ForEach(0..<7, id: \.self) { i in
                 let today = i == now / HoursText.dayMinutes
                 row(label: Localized.string("hours.days.\(HoursText.dayKeys[i])"),
                     segments: HoursText.clean(week.days[i]), today: today,
-                    nowMinute: today ? now % HoursText.dayMinutes : nil)
+                    nowMinute: today ? now % HoursText.dayMinutes : nil, holiday: holidays.contains(i))
             }
             Divider().overlay(Theme.faint.opacity(0.4))
             holiday(week.ph)
@@ -99,13 +145,21 @@ struct HoursChartView: View {
         }
     }
 
-    private func row(label: String, segments: [HoursSegment], today: Bool, nowMinute: Int? = nil) -> some View {
+    private func row(label: String, segments: [HoursSegment], today: Bool, nowMinute: Int? = nil,
+                     holiday: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(label)
-                    .font(.footnote.weight(today ? .bold : .regular))
-                    .foregroundStyle(today ? Theme.text : Theme.muted)
-                    .frame(width: labelWidth, alignment: .leading)
+                HStack(spacing: 2) {
+                    Text(label)
+                        .font(.footnote.weight(today || holiday ? .bold : .regular))
+                    if holiday {
+                        Image(systemName: "calendar.badge.exclamationmark").font(.caption2)
+                    }
+                }
+                .foregroundStyle(holiday ? Theme.amber : today ? Theme.text : Theme.muted)
+                .frame(width: labelWidth, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(holiday ? Text("\(label), \(String(localized: "holiday.short"))") : Text(label))
                 track(segments, nowMinute: nowMinute)
             }
             Text(segments.isEmpty ? String(localized: "hours.closed") : segments.map(HoursText.segment).joined(separator: ", "))

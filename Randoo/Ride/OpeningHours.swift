@@ -13,13 +13,22 @@ enum OpenState: Equatable {
     case unknown
 }
 
-/// "Open now?" from `hours_week`. The week repeats, so a moment is a minute
-/// of the week (Monday 00:00 = 0) and a stretch over Sunday midnight carries
-/// on into Monday. Public holidays are not taken into account: the app knows
-/// what the value says for one, but not which day is one.
+/// "Open now?" from `hours_week`. The state is read from the coming days in
+/// order, today first and a week ahead, so a stretch over midnight carries on
+/// into the next day and a public holiday on one of those days uses what the
+/// value says for holidays (`ph`).
 enum OpeningHours {
     static let dayMinutes = 1440
     static let weekMinutes = 7 * dayMinutes
+    /// Today and a full week after it, so a next opening a week out is found.
+    static let lookaheadDays = 8
+
+    /// The hours of one calendar day.
+    enum DayHours: Equatable {
+        case segments([HoursSegment])
+        /// A holiday the value says nothing usable about.
+        case unknown
+    }
 
     /// Minute of the week in the calendar's time zone, Monday 00:00 = 0.
     static func weekMinute(_ date: Date, calendar: Calendar = .current) -> Int {
@@ -28,39 +37,69 @@ enum OpeningHours {
         return day * dayMinutes + (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
-    /// The state at a date, read in the calendar's time zone.
-    static func state(_ week: HoursWeek?, at date: Date, calendar: Calendar = .current) -> OpenState {
-        state(week, atWeekMinute: weekMinute(date, calendar: calendar))
+    /// The hours that apply on a day: the weekday's, or on a public holiday
+    /// the value's own holiday hours. A holiday the value says nothing about,
+    /// or one only part of the region keeps, leaves the day unknown, unless
+    /// the holiday hours are the weekday's anyway.
+    static func dayHours(_ week: HoursWeek, weekday: Int, holiday: Holiday?) -> DayHours {
+        let regular = week.days[weekday]
+        guard let holiday else { return .segments(regular) }
+        guard let ph = week.ph else { return .unknown }
+        if HoursText.clean(ph) == HoursText.clean(regular) { return .segments(regular) }
+        return holiday.limited ? .unknown : .segments(ph)
     }
 
+    /// The state at a date, read in the calendar's time zone. `holiday` tells
+    /// whether a day is a public holiday where the point is.
+    static func state(_ week: HoursWeek?, at date: Date, calendar: Calendar = .current,
+                      holiday: (Date) -> Holiday? = { _ in nil }) -> OpenState {
+        guard let week, week.isUsable, week.seasonal != true else { return .unknown }
+        let minute = weekMinute(date, calendar: calendar)
+        let today = minute / dayMinutes
+        let midday = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+        let days = (0..<lookaheadDays).map { offset -> DayHours in
+            let day = calendar.date(byAdding: .day, value: offset, to: midday) ?? midday
+            return dayHours(week, weekday: (today + offset) % 7, holiday: holiday(day))
+        }
+        return state(days: days, minute: minute % dayMinutes)
+    }
+
+    /// The state at a minute of the week, without holidays.
     static func state(_ week: HoursWeek?, atWeekMinute minute: Int) -> OpenState {
         guard let week, week.isUsable, week.seasonal != true else { return .unknown }
-        let stretches = self.stretches(week)
         let t = ((minute % weekMinutes) + weekMinutes) % weekMinutes
+        let today = t / dayMinutes
+        let days = (0..<lookaheadDays).map { DayHours.segments(week.days[(today + $0) % 7]) }
+        return state(days: days, minute: t % dayMinutes)
+    }
 
+    /// `days[0]` is today, `minute` the minute of today.
+    static func state(days: [DayHours], minute t: Int) -> OpenState {
+        let stretches = self.stretches(days)
         let here = stretches.filter { $0.contains(t) }
         if here.isEmpty {
-            // An open end has a known start, so it counts as an opening.
-            let opens = stretches.filter { !$0.unknown }.map { ($0.start - t + weekMinutes) % weekMinutes }.min()
-            return .closed(opensInMin: opens)
+            // An open end has a known start, so it counts as an opening; an
+            // unknown stretch first means the next opening is not known.
+            guard let next = stretches.filter({ $0.start > t }).min(by: { $0.start < $1.start }),
+                  !next.unknown else { return .closed(opensInMin: nil) }
+            return .closed(opensInMin: next.start - t)
         }
         if here.contains(where: \.unclear) { return .unknown }
 
         // Walk on through stretches that follow without a gap.
         var end = t
-        while end - t < weekMinutes {
-            let at = end % weekMinutes
-            guard let next = stretches.filter({ !$0.unclear && $0.contains(at) }).max(by: { $0.end < $1.end }) else { break }
-            end += next.end - at
+        while let next = stretches.filter({ !$0.unclear && $0.contains(end) }).max(by: { $0.end < $1.end }) {
+            end = next.end
         }
-        return .open(closesInMin: end - t < weekMinutes ? end - t : nil)
+        return .open(closesInMin: end - t >= weekMinutes ? nil : end - t)
     }
 
-    /// One open (or unclear) stretch in minutes of the week.
+    /// One open (or unclear) stretch in minutes from the start of today.
     struct Stretch: Equatable {
         let start: Int
         let end: Int
-        /// The value leaves the state unknown here.
+        /// The value, or a holiday it says nothing about, leaves the state
+        /// unknown here.
         let unknown: Bool
         /// Open from `start` with no known closing time; `end` is only midnight.
         let openEnd: Bool
@@ -70,11 +109,16 @@ enum OpeningHours {
         func contains(_ minute: Int) -> Bool { start <= minute && minute < end }
     }
 
-    static func stretches(_ week: HoursWeek) -> [Stretch] {
-        week.days.enumerated().flatMap { day, segments in
-            HoursText.clean(segments).map {
-                Stretch(start: day * dayMinutes + $0.s, end: day * dayMinutes + $0.e,
-                        unknown: $0.isUnknown, openEnd: $0.isOpenEnd)
+    static func stretches(_ days: [DayHours]) -> [Stretch] {
+        days.enumerated().flatMap { day, hours -> [Stretch] in
+            let base = day * dayMinutes
+            switch hours {
+            case .unknown:
+                return [Stretch(start: base, end: base + dayMinutes, unknown: true, openEnd: false)]
+            case .segments(let segments):
+                return HoursText.clean(segments).map {
+                    Stretch(start: base + $0.s, end: base + $0.e, unknown: $0.isUnknown, openEnd: $0.isOpenEnd)
+                }
             }
         }
     }
@@ -100,14 +144,15 @@ enum ArrivalMath {
     static let reachableMps = 45 / 3.6
 
     static func estimate(week: HoursWeek?, distanceM: Double, averageMps: Double?,
-                         now: Date, calendar: Calendar = .current) -> ArrivalEstimate {
-        let state = OpeningHours.state(week, at: now, calendar: calendar)
+                         now: Date, calendar: Calendar = .current,
+                         holiday: (Date) -> Holiday? = { _ in nil }) -> ArrivalEstimate {
+        let state = OpeningHours.state(week, at: now, calendar: calendar, holiday: holiday)
         var arrival: Date?
         var atArrival: OpenState?
         if let averageMps, averageMps > 0 {
             let date = now.addingTimeInterval(distanceM / averageMps)
             arrival = date
-            atArrival = OpeningHours.state(week, at: date, calendar: calendar)
+            atArrival = OpeningHours.state(week, at: date, calendar: calendar, holiday: holiday)
         }
         var required: Double?
         if case .open(let closesIn?) = state, closesIn > 0 {
