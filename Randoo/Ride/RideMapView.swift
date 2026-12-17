@@ -66,6 +66,9 @@ struct RideMapView: UIViewRepresentable {
         private var appliedSelection: String?
         private var didInitialFit = false
         private var appliedGuide: GuideState?
+        /// Retries left while the map turns north after leaving
+        /// followWithCourse; a location update can stop the turn halfway.
+        private var northRetries = 0
 
         init(_ parent: RideMapView) { self.parent = parent }
 
@@ -124,8 +127,22 @@ struct RideMapView: UIViewRepresentable {
             case .northUp:
                 map.setUserTrackingMode(.follow, animated: true, completionHandler: nil)
                 // Leaving followWithCourse keeps the last rotation.
-                if map.direction != 0 { map.setDirection(0, animated: true) }
+                if map.direction != 0 {
+                    northRetries = 5
+                    map.setDirection(0, animated: true)
+                }
             }
+        }
+
+        func mapView(_ map: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            guard northRetries > 0 else { return }
+            guard map.userTrackingMode == .follow, map.direction != 0 else {
+                northRetries = 0
+                return
+            }
+            northRetries -= 1
+            // Not from inside the callback: turning here calls it again.
+            DispatchQueue.main.async { map.setDirection(0, animated: true) }
         }
 
         func mapView(_ map: MLNMapView, didChange mode: MLNUserTrackingMode, animated: Bool) {
