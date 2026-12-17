@@ -43,20 +43,21 @@ struct RideView: View {
     @State private var aheadOnly = true
     @State private var detent: PresentationDetent = .fraction(0.3)
     @AppStorage(MapOrientation.storageKey) private var orientation: MapOrientation = .headingUp
+    @State private var mapHeading = MapHeading()
 
     var body: some View {
         let guide = ride.guide
         ZStack(alignment: .top) {
             RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, orientation: orientation,
-                        command: $command) { id in
+                        heading: mapHeading, command: $command) { id in
                 guard ride.guidance == nil else { return }
                 select(id.flatMap { id in ride.pois.first { $0.id == id } })
-            } onOrientationChange: { orientation = $0 }
+            }
             .ignoresSafeArea()
 
             if let guidance = ride.guidance, let guide {
                 GuidanceOverlay(ride: ride, guidance: guidance, state: guide,
-                                direction: orientation == .headingUp ? location.direction : nil,
+                                mapHeading: mapHeading,
                                 orientationButton: orientationButton,
                                 onReturn: {
                                     ride.startReturn()
@@ -156,8 +157,8 @@ struct RideView: View {
     }
 
     private var orientationButton: MapOrientationButton {
-        MapOrientationButton(orientation: orientation) {
-            orientation = orientation.toggled
+        MapOrientationButton(heading: mapHeading) {
+            orientation = mapHeading.next
             command = .orient(orientation)
         }
     }

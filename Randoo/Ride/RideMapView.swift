@@ -7,7 +7,7 @@ enum MapCommand: Equatable {
     case fitRoute
     /// Follow the rider, turned the way the orientation setting says.
     case follow
-    /// The orientation button: switch following over, or only turn the
+    /// The compass button: follow in that orientation, or only turn the
     /// map north when it is not following.
     case orient(MapOrientation)
     case showPoi(String)
@@ -22,11 +22,10 @@ struct RideMapView: UIViewRepresentable {
     /// The line the guidance draws, nil when none is running.
     var guide: GuideState?
     var orientation: MapOrientation
+    /// Written whenever the map turns or changes how it follows.
+    let heading: MapHeading
     @Binding var command: MapCommand
     var onSelectPoi: (String?) -> Void
-    /// MapLibre changed how it follows (a rotating gesture, the user's own
-    /// pan), reported so the orientation button stays in step.
-    var onOrientationChange: (MapOrientation) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -105,6 +104,7 @@ struct RideMapView: UIViewRepresentable {
                 follow(parent.orientation, on: map)
             case .orient(let orientation):
                 if orientation == .northUp && map.userTrackingMode == .none {
+                    // Not following: only turn, don't jump to the rider.
                     map.resetNorth()
                 } else {
                     follow(orientation, on: map)
@@ -134,7 +134,12 @@ struct RideMapView: UIViewRepresentable {
             }
         }
 
+        func mapViewRegionIsChanging(_ map: MLNMapView) {
+            report(direction: map.direction)
+        }
+
         func mapView(_ map: MLNMapView, regionDidChangeAnimated animated: Bool) {
+            report(direction: map.direction)
             guard northRetries > 0 else { return }
             guard map.userTrackingMode == .follow, map.direction != 0 else {
                 northRetries = 0
@@ -146,15 +151,15 @@ struct RideMapView: UIViewRepresentable {
         }
 
         func mapView(_ map: MLNMapView, didChange mode: MLNUserTrackingMode, animated: Bool) {
-            let orientation: MapOrientation
-            switch mode {
-            case .follow: orientation = .northUp
-            case .followWithCourse: orientation = .headingUp
-            default: return
-            }
-            guard orientation != parent.orientation else { return }
-            let report = parent.onOrientationChange
-            DispatchQueue.main.async { report(orientation) }
+            let heading = parent.heading
+            DispatchQueue.main.async { heading.followingCourse = mode == .followWithCourse }
+        }
+
+        /// Async, since the camera can also move during a SwiftUI update.
+        private func report(direction: Double) {
+            let heading = parent.heading
+            guard heading.direction != direction else { return }
+            DispatchQueue.main.async { heading.direction = direction }
         }
 
         /// Frames the points in the space the top bar and the sheet leave
