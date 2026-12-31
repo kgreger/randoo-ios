@@ -2,6 +2,8 @@ import SwiftUI
 
 struct LoginView: View {
     @Environment(AuthService.self) private var auth
+    @Environment(PlanStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var password = ""
     @State private var busy = false
@@ -65,6 +67,7 @@ struct LoginView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)
+            .onAppear { if email.isEmpty { email = auth.session?.email ?? "" } }
         }
     }
 
@@ -74,12 +77,32 @@ struct LoginView: View {
         error = nil
         Task {
             do {
-                try await auth.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password)
+                try await store.signIn(email: email.trimmingCharacters(in: .whitespaces), password: password)
                 password = ""
+                dismiss()
             } catch {
                 self.error = error.localizedDescription
             }
             busy = false
+        }
+    }
+}
+
+/// Shown in a list once the server refused the session.
+struct SignInAgainSection: View {
+    @Environment(AuthService.self) private var auth
+    @State private var showsLogin = false
+
+    var body: some View {
+        if auth.needsSignIn {
+            Section {
+                Text("auth.signedOut").foregroundStyle(Theme.muted)
+                Button("auth.signIn") { showsLogin = true }
+                    .frame(minHeight: 44)
+                    // Not on the section: that would present once per row.
+                    .sheet(isPresented: $showsLogin) { LoginView() }
+            }
+            .listRowBackground(Theme.row)
         }
     }
 }

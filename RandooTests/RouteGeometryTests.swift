@@ -70,6 +70,22 @@ final class RouteGeometryTests: XCTestCase {
         XCTAssertEqual(route.track(point, lastAlongM: nil), whole)
     }
 
+    /// A first fix far away must not pin the position to that route-km.
+    func test_findsTheRiderOutsideTheWindow() {
+        // About 45 km straight east.
+        let line = (0...60).map { LatLon(lat: 48.0, lon: 9.0 + Double($0) * 0.01) }
+        let route = RouteGeometry(segments: [line])
+        let home = route.track(LatLon(lat: 48.2, lon: 9.5), lastAlongM: nil)!
+        XCTAssertGreaterThan(home.alongM, 30_000)
+
+        let start = route.track(LatLon(lat: 48.0001, lon: 9.001), lastAlongM: home.alongM)!
+        XCTAssertLessThan(start.alongM, 200)
+
+        // Off the route near its start: not clear enough to leave the window.
+        let beside = route.track(LatLon(lat: 48.001, lon: 9.001), lastAlongM: home.alongM)!
+        XCTAssertGreaterThan(beside.alongM, 30_000)
+    }
+
     func test_pointAtAlong() {
         let route = RouteGeometry(segments: [[LatLon(lat: 48, lon: 9), LatLon(lat: 48, lon: 9.01)]])
         let mid = route.point(atAlongM: route.lengthM / 2)!

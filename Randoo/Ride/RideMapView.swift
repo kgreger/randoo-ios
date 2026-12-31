@@ -68,8 +68,40 @@ struct RideMapView: UIViewRepresentable {
         /// Retries left while the map turns north after leaving
         /// followWithCourse; a location update can stop the turn halfway.
         private var northRetries = 0
+        /// Waits for the map style to be reachable again.
+        private var styleRetry: Task<Void, Never>?
+        private static let styleRetrySeconds = 30
 
         init(_ parent: RideMapView) { self.parent = parent }
+
+        deinit { styleRetry?.cancel() }
+
+        /// Without a network and a cached style nothing would be drawn at all.
+        /// An empty bundled style still carries the route and the points.
+        func mapViewDidFailLoadingMap(_ map: MLNMapView, withError error: Error) {
+            guard !styleReady, styleRetry == nil,
+                  let offline = Bundle.main.url(forResource: "offline-style", withExtension: "json") else { return }
+            map.styleURL = offline
+            styleRetry = Task { @MainActor [weak self, weak map] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(Self.styleRetrySeconds))
+                    // Checked first, so the route never disappears for an
+                    // attempt that fails.
+                    guard !Task.isCancelled, await Self.isReachable(AppConfig.mapStyleURL) else { continue }
+                    guard let self, let map else { return }
+                    self.styleRetry = nil
+                    self.styleReady = false
+                    map.styleURL = AppConfig.mapStyleURL
+                    return
+                }
+            }
+        }
+
+        private static func isReachable(_ url: URL) async -> Bool {
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+            return (response as? HTTPURLResponse)?.statusCode == 200
+        }
 
         func mapView(_ map: MLNMapView, didFinishLoading style: MLNStyle) {
             styleReady = true

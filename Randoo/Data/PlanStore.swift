@@ -74,6 +74,19 @@ final class PlanStore {
         rideToken = UUID()
     }
 
+    /// Signing in again keeps the plans on the device, unless it is a
+    /// different account.
+    func signIn(email: String, password: String) async throws {
+        let previous = auth.session.map { $0.email?.lowercased() ?? "" }
+        try await auth.signIn(email: email, password: password)
+        if let previous, previous != auth.session?.email?.lowercased() {
+            endRide()
+            summaries = []
+            PlanCache.clearAll()
+        }
+        await refreshList()
+    }
+
     func signOut() {
         endRide()
         summaries = []

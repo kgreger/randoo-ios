@@ -45,6 +45,12 @@ struct RouteGeometry {
     /// How far behind it, for GPS noise and a short turn back.
     static let windowBehindM = 500.0
 
+    /// Further than this from the window, the rider may be elsewhere on the
+    /// route, for example after a first fix at home.
+    static let windowLostOffM = 250.0
+    /// Only this close to the route does a match outside the window count.
+    static let rejoinOffM = 50.0
+
     init(segments: [[LatLon]]) {
         self.segments = segments
         var travelled = 0.0
@@ -94,11 +100,16 @@ struct RouteGeometry {
 
     /// The position for a new fix: the whole route on the first fix, else
     /// only the window around the last route-km, so loops and crossings
-    /// don't make the position jump to another pass.
+    /// don't make the position jump to another pass. Away from the window, a
+    /// clear match elsewhere on the route wins.
     func track(_ point: LatLon, lastAlongM: Double?) -> RoutePosition? {
         guard let last = lastAlongM else { return position(of: point) }
         let range = max(0, last - Self.windowBehindM)...(last + Self.windowAheadM)
-        return position(of: point, within: range) ?? position(of: point)
+        let near = position(of: point, within: range)
+        if let near, near.offM <= Self.windowLostOffM { return near }
+        let whole = position(of: point)
+        if let whole, whole.offM < Self.rejoinOffM { return whole }
+        return near ?? whole
     }
 
     /// The route between two route-km, as one line. Segment breaks inside the

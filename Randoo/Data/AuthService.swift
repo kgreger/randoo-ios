@@ -28,6 +28,13 @@ final class AuthService {
     private(set) var session: Session?
     private static let keychainAccount = "session"
 
+    /// The server refused the session. The rider stays in the app with the
+    /// saved plans and has to sign in again to load anything new.
+    private(set) var needsSignIn = UserDefaults.standard.bool(forKey: AuthService.needsSignInKey) {
+        didSet { UserDefaults.standard.set(needsSignIn, forKey: Self.needsSignInKey) }
+    }
+    private static let needsSignInKey = "needsSignIn"
+
     var isSignedIn: Bool { session != nil }
 
     init() {
@@ -40,12 +47,16 @@ final class AuthService {
     func signIn(email: String, password: String) async throws {
         let body = ["email": email, "password": password]
         session = try await tokenRequest(grantType: "password", body: body)
+        needsSignIn = false
         persist()
     }
+
+    func rejectSession() { needsSignIn = true }
 
     func signOut() {
         let token = session?.accessToken
         session = nil
+        needsSignIn = false
         Keychain.delete(Self.keychainAccount)
         PlanCache.clearAll()
         if let token {
@@ -60,7 +71,7 @@ final class AuthService {
     /// A token that is still valid for at least a minute, refreshing it first
     /// when needed. Nil when signed out or the refresh was refused.
     func validAccessToken() async throws -> String? {
-        guard let current = session else { return nil }
+        guard let current = session, !needsSignIn else { return nil }
         if current.expiresAt.timeIntervalSinceNow > 60 { return current.accessToken }
         do {
             var refreshed = try await tokenRequest(
@@ -70,7 +81,7 @@ final class AuthService {
             persist()
             return refreshed.accessToken
         } catch AuthError.invalidCredentials {
-            signOut()
+            rejectSession()
             return nil
         }
     }
