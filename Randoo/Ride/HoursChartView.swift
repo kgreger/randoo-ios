@@ -159,11 +159,11 @@ struct HoursChartView: View {
                         Image(systemName: "calendar.badge.exclamationmark").font(.caption2)
                     }
                 }
-                .foregroundStyle(holiday ? Theme.amber : today ? Theme.text : Theme.muted)
+                .foregroundStyle(holiday ? Theme.amber : today ? Theme.coral : Theme.muted)
                 .frame(width: labelWidth, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(holiday ? Text("\(label), \(String(localized: "holiday.short"))") : Text(label))
-                track(segments, nowMinute: nowMinute)
+                track(segments, color: today ? Theme.coral : Theme.amber, nowMinute: nowMinute)
             }
             Text(segments.isEmpty ? String(localized: "hours.closed") : segments.map(HoursText.segment).joined(separator: ", "))
                 .font(.caption.monospacedDigit())
@@ -173,8 +173,9 @@ struct HoursChartView: View {
     }
 
     /// `nowMinute` draws the current time on the bar: a plain line with a
-    /// dark edge so it reads on the amber as well as on the empty track.
-    private func track(_ segments: [HoursSegment], nowMinute: Int? = nil) -> some View {
+    /// dark edge so it reads on the bar as well as on the empty track. It is
+    /// an overlay, so standing out above and below does not make the bar taller.
+    private func track(_ segments: [HoursSegment], color: Color, nowMinute: Int? = nil) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.row)
@@ -188,17 +189,19 @@ struct HoursChartView: View {
                     let w = geo.size.width * CGFloat(seg.e - seg.s) / CGFloat(HoursText.dayMinutes)
                     RoundedRectangle(cornerRadius: 3)
                         .fill(seg.isOpenEnd
-                              ? AnyShapeStyle(LinearGradient(colors: [Theme.amber, Theme.amber.opacity(0.1)],
+                              ? AnyShapeStyle(LinearGradient(colors: [color, color.opacity(0.1)],
                                                              startPoint: .leading, endPoint: .trailing))
-                              : AnyShapeStyle(Theme.amber.opacity(seg.isUnknown ? 0.4 : 1)))
+                              : AnyShapeStyle(color.opacity(seg.isUnknown ? 0.4 : 1)))
                         .frame(width: max(2, w))
                         .offset(x: x)
                 }
+            }
+            .overlay(alignment: .leading) {
                 if let nowMinute {
                     Capsule()
                         .fill(Theme.text)
                         .overlay(Capsule().stroke(Theme.onCoral, lineWidth: 1))
-                        .frame(width: 3, height: 18)
+                        .frame(width: 3, height: 16)
                         .offset(x: geo.size.width * CGFloat(nowMinute) / CGFloat(HoursText.dayMinutes) - 1.5)
                 }
             }
