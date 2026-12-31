@@ -16,9 +16,12 @@ final class PlanStore {
     private(set) var downloading: Set<String> = []
 
     private static let activeKey = "activePlanId"
-    var activePlanId: String? = UserDefaults.standard.string(forKey: PlanStore.activeKey) {
+    private(set) var activePlanId: String? = UserDefaults.standard.string(forKey: PlanStore.activeKey) {
         didSet { UserDefaults.standard.set(activePlanId, forKey: Self.activeKey) }
     }
+    /// New for every ride, so that riding the same plan again starts over
+    /// instead of searching for the position around the last known route-km.
+    private(set) var rideToken = UUID()
 
     init(auth: AuthService) {
         self.auth = auth
@@ -58,8 +61,21 @@ final class PlanStore {
         return try? JSONDecoder().decode(Plan.self, from: data)
     }
 
-    func signOut() {
+    /// Riding a plan that is already being ridden just carries on.
+    func startRide(_ id: String) {
+        guard activePlanId != id else { return }
+        activePlanId = id
+        rideToken = UUID()
+    }
+
+    /// The rider is done with the plan; it stays saved on the device.
+    func endRide() {
         activePlanId = nil
+        rideToken = UUID()
+    }
+
+    func signOut() {
+        endRide()
         summaries = []
         auth.signOut()
         refreshCachedIds()

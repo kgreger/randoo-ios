@@ -7,11 +7,16 @@ struct RideTab: View {
     var onShowPlans: () -> Void
 
     @State private var ride: RideModel?
+    @State private var loadedToken: UUID?
 
     var body: some View {
         Group {
             if let ride {
-                RideView(ride: ride, isActive: isActive, onShowPlans: onShowPlans)
+                RideView(ride: ride, isActive: isActive, onShowPlans: onShowPlans, onEnd: {
+                    store.endRide()
+                    onShowPlans()
+                })
+                .id(ObjectIdentifier(ride))
             } else {
                 ContentUnavailableView {
                     Label("ride.nonePicked", systemImage: "bicycle")
@@ -23,11 +28,11 @@ struct RideTab: View {
                 .background(Theme.background)
             }
         }
-        .task(id: store.activePlanId) {
-            guard let id = store.activePlanId else { ride = nil; return }
-            if ride?.plan.id != id {
-                ride = store.cachedPlan(id: id).map(RideModel.init)
-            }
+        .task(id: store.rideToken) {
+            // Runs again whenever the tab appears; the same ride carries on.
+            guard ride == nil || loadedToken != store.rideToken else { return }
+            loadedToken = store.rideToken
+            ride = store.activePlanId.flatMap { store.cachedPlan(id: $0) }.map(RideModel.init)
         }
     }
 }
@@ -36,7 +41,9 @@ struct RideView: View {
     let ride: RideModel
     var isActive: Bool
     var onShowPlans: () -> Void
+    var onEnd: () -> Void
 
+    @State private var confirmsEnd = false
     @State private var location = LocationService()
     @State private var command: MapCommand = .none
     @State private var path: [Poi] = []
@@ -105,6 +112,18 @@ struct RideView: View {
             NextPoisList(ride: ride, aheadOnly: $aheadOnly) { select($0) }
                 .navigationTitle("ride.nextPois")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("ride.end") { confirmsEnd = true }
+                    }
+                }
+                // Asks first: a wet glove hits the button easily.
+                .alert("ride.endConfirm", isPresented: $confirmsEnd) {
+                    Button("ride.endPlan", role: .destructive, action: onEnd)
+                    Button("common.cancel", role: .cancel) {}
+                } message: {
+                    Text("ride.endNote")
+                }
                 .navigationDestination(for: Poi.self) { poi in
                     PoiDetailView(ride: ride, poi: poi) { mode in
                         ride.startGuidance(to: poi, mode: mode)

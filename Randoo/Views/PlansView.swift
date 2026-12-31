@@ -118,7 +118,7 @@ struct PlanDetailView: View {
 
             Section {
                 Button {
-                    store.activePlanId = summary.id
+                    store.startRide(summary.id)
                     onRide()
                 } label: {
                     Text(summary.id == store.activePlanId ? "plans.continueRide" : "plans.startRide")
@@ -128,6 +128,16 @@ struct PlanDetailView: View {
                 .listRowBackground(Theme.coral)
                 .foregroundStyle(Theme.onCoral)
                 .disabled(plan == nil)
+            }
+
+            if summary.id == store.activePlanId {
+                Section {
+                    Button("ride.endPlan", role: .destructive) { store.endRide() }
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                } footer: {
+                    Text("ride.endNote")
+                }
+                .listRowBackground(Theme.row)
             }
         }
         .scrollContentBackground(.hidden)
