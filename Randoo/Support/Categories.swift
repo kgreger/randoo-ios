@@ -55,12 +55,15 @@ enum Categories {
     }
 }
 
-/// Short notes from the few tags a point carries, as in the web app's
-/// poiBadges.ts. Labels are "badges.<kind>".
+/// Short notes from a point's opening hours and the few tags it carries, as in
+/// the web app's poiBadges.ts. Labels are "badges.<kind>".
 enum PoiBadges {
+    static let alwaysOpen = "badges.always_open"
+
     static func keys(for poi: Poi, categoryId: String) -> [String] {
         let a = poi.attributes ?? [:]
         var badges: [String] = []
+        if OpeningHours.isAlwaysOpen(poi) { badges.append("always_open") }
         if categoryId == "fuel_station", let shop = a["shop"], shop != "no" { badges.append("shop") }
         if a["fee"] == "yes" { badges.append("fee") }
         if categoryId == "spring", a["drinking_water"] != "yes" { badges.append("unchecked") }

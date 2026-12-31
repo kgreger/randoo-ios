@@ -67,7 +67,9 @@ struct PoiRow: View {
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
                 let holiday = Holidays.lookup(region: item.region)(Date())
-                if let today = HoursText.today(item.poi, holiday: holiday) {
+                if OpeningHours.isAlwaysOpen(item.poi) {
+                    PoiBadge(key: PoiBadges.alwaysOpen)
+                } else if let today = HoursText.today(item.poi, holiday: holiday) {
                     Text(today).font(.caption).foregroundStyle(Theme.faint).lineLimit(1)
                 }
                 if let holiday, let region = item.region {
@@ -92,6 +94,20 @@ struct PoiRow: View {
         }
         .frame(minHeight: 52)
         .contentShape(Rectangle())
+    }
+}
+
+/// One short note about a point, green when it is open around the clock.
+struct PoiBadge: View {
+    let key: String
+
+    var body: some View {
+        let color = key == PoiBadges.alwaysOpen ? Theme.open : Theme.amber
+        Text(Localized.string(key))
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(color.opacity(0.18), in: Capsule())
+            .foregroundStyle(color)
     }
 }
 
@@ -126,11 +142,7 @@ struct PoiDetailView: View {
                         if !badges.isEmpty {
                             HStack(spacing: 6) {
                                 ForEach(badges, id: \.self) { key in
-                                    Text(Localized.string(key))
-                                        .font(.caption.weight(.medium))
-                                        .padding(.horizontal, 8).padding(.vertical, 3)
-                                        .background(Theme.amber.opacity(0.18), in: Capsule())
-                                        .foregroundStyle(Theme.amber)
+                                    PoiBadge(key: key)
                                 }
                             }
                         }
