@@ -48,7 +48,9 @@ struct RideView: View {
     @State private var command: MapCommand = .none
     @State private var path: [Poi] = []
     @State private var aheadOnly = true
-    @State private var detent: PresentationDetent = .fraction(0.3)
+    private static let lowDetent = PresentationDetent.height(CameraFrame.ListHeight.lowPoints)
+    private static let thirdDetent = PresentationDetent.fraction(CameraFrame.ListHeight.thirdShare)
+    @State private var detent: PresentationDetent = Self.thirdDetent
     @AppStorage(MapOrientation.storageKey) private var orientation: MapOrientation = .headingUp
     @State private var mapHeading = MapHeading()
 
@@ -56,7 +58,7 @@ struct RideView: View {
         let guide = ride.guide
         ZStack(alignment: .top) {
             RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, orientation: orientation,
-                        heading: mapHeading, command: $command) { id in
+                        list: listHeight, heading: mapHeading, command: $command) { id in
                 guard ride.guidance == nil else { return }
                 select(id.flatMap { id in ride.pois.first { $0.id == id } })
             }
@@ -107,6 +109,15 @@ struct RideView: View {
         }
     }
 
+    /// The full list hides the map, so the half one is the most that counts.
+    private var listHeight: CameraFrame.ListHeight {
+        switch detent {
+        case Self.lowDetent: .low
+        case Self.thirdDetent: .third
+        default: .half
+        }
+    }
+
     private var sheet: some View {
         NavigationStack(path: $path) {
             NextPoisList(ride: ride, aheadOnly: $aheadOnly) { select($0) }
@@ -134,7 +145,7 @@ struct RideView: View {
         .onChange(of: path) { _, new in
             if new.isEmpty { ride.selectedPoiId = nil }
         }
-        .presentationDetents([.height(110), .fraction(0.3), .medium, .large], selection: $detent)
+        .presentationDetents([Self.lowDetent, Self.thirdDetent, .medium, .large], selection: $detent)
         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
         .presentationBackground(Theme.sheet)
         .presentationCornerRadius(22)
@@ -195,7 +206,7 @@ struct RideView: View {
         ride.endGuidance()
         ride.selectedPoiId = nil
         path = []
-        detent = .fraction(0.3)
+        detent = Self.thirdDetent
         command = .follow
     }
 
@@ -203,7 +214,7 @@ struct RideView: View {
         guard let poi else { return }
         ride.selectedPoiId = poi.id
         path = [poi]
-        if detent == .height(110) { detent = .fraction(0.3) }
+        if detent == Self.lowDetent { detent = Self.thirdDetent }
         command = .showPoi(poi.id)
     }
 }

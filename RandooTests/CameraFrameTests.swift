@@ -36,4 +36,19 @@ final class CameraFrameTests: XCTestCase {
         XCTAssertEqual(box.ne.lat, points[1].lat, accuracy: 1e-9)
         XCTAssertEqual(box.ne.lon, points[1].lon, accuracy: 1e-9)
     }
+
+    func test_riderStaysAboveTheList() {
+        for list in [CameraFrame.ListHeight.low, .third, .half] {
+            let free = CameraFrame.followInsets(list: list, mapHeight: 874, safeTop: 62, safeBottom: 34)
+            let rider = (free.top + 874 - free.bottom) / 2
+            XCTAssertGreaterThan(rider, 62 + CameraFrame.titlePoints)
+            XCTAssertLessThan(rider, 874 - list.points(mapHeight: 874, safeBottom: 34))
+        }
+    }
+
+    func test_listHeights() {
+        XCTAssertEqual(CameraFrame.ListHeight.low.points(mapHeight: 800, safeBottom: 34), 144)
+        XCTAssertEqual(CameraFrame.ListHeight.third.points(mapHeight: 800, safeBottom: 34), 240, accuracy: 0.001)
+        XCTAssertEqual(CameraFrame.ListHeight.half.points(mapHeight: 800, safeBottom: 34), 400)
+    }
 }

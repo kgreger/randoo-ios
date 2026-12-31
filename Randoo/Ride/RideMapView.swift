@@ -22,6 +22,8 @@ struct RideMapView: UIViewRepresentable {
     /// The line the guidance draws, nil when none is running.
     var guide: GuideState?
     var orientation: MapOrientation
+    /// How much of the map the list covers.
+    var list: CameraFrame.ListHeight
     /// Written whenever the map turns or changes how it follows.
     let heading: MapHeading
     @Binding var command: MapCommand
@@ -49,9 +51,8 @@ struct RideMapView: UIViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.applySelection(on: map)
         context.coordinator.applyGuide(on: map)
-        // Keeps the rider in the free space between the guidance cards.
-        let inset = guide == nil ? UIEdgeInsets.zero : UIEdgeInsets(top: 140, left: 0, bottom: 230, right: 0)
-        if map.contentInset != inset { map.setContentInset(inset, animated: true, completionHandler: nil) }
+        // A map the rider has moved stays where it is.
+        if guide != nil || map.userTrackingMode != .none { context.coordinator.applyFollowInsets(on: map) }
         if command != .none {
             let next = command
             DispatchQueue.main.async { command = .none }
@@ -152,7 +153,26 @@ struct RideMapView: UIViewRepresentable {
             }
         }
 
+        /// Keeps the rider in the free space between the guidance cards, or
+        /// between the plan capsule and the list.
+        func applyFollowInsets(on map: MLNMapView) {
+            guard map.bounds.height > 0 else { return }
+            guard parent.guide == nil else {
+                return setInsets(UIEdgeInsets(top: 140, left: 0, bottom: 230, right: 0), on: map)
+            }
+            let safe = map.window?.safeAreaInsets ?? .zero
+            let free = CameraFrame.followInsets(list: parent.list, mapHeight: map.bounds.height,
+                                                safeTop: safe.top, safeBottom: safe.bottom)
+            setInsets(UIEdgeInsets(top: free.top, left: 0, bottom: free.bottom, right: 0), on: map)
+        }
+
+        private func setInsets(_ insets: UIEdgeInsets, on map: MLNMapView) {
+            guard map.contentInset != insets else { return }
+            map.setContentInset(insets, animated: true, completionHandler: nil)
+        }
+
         private func follow(_ orientation: MapOrientation, on map: MLNMapView) {
+            applyFollowInsets(on: map)
             switch orientation {
             case .headingUp:
                 map.setUserTrackingMode(.followWithCourse, animated: true, completionHandler: nil)
@@ -199,6 +219,8 @@ struct RideMapView: UIViewRepresentable {
         private func fit(_ points: [LatLon], on map: MLNMapView, minSpanM: Double = 0) {
             guard let box = CameraFrame.bounds(points, minSpanM: minSpanM) else { return }
             map.userTrackingMode = .none
+            // The edge padding below already leaves the covered parts free.
+            setInsets(.zero, on: map)
             let bottom = max(160, map.bounds.height * 0.45)
             // Overviews are north up, whatever the orientation while riding.
             let northUp = map.camera
