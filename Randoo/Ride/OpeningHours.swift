@@ -58,6 +58,30 @@ enum OpeningHours {
         }
     }
 
+    /// Whether a point earns the "24/7" badge, same rules as the web app's
+    /// alwaysOpen.ts: from the parsed week where there is one, else only when
+    /// the value as mapped says so in its plainest forms. Seasonal hours and
+    /// hours with a comment ("by appointment") do not count.
+    static func isAlwaysOpen(_ poi: Poi) -> Bool {
+        if let week = poi.hours_week {
+            return week.isUsable && week.seasonal != true
+                && week.days.allSatisfy(coversDay) && (week.ph.map(coversDay) ?? true)
+        }
+        let raw = poi.opening_hours?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return ["24/7", "Mo-Su 00:00-24:00", "00:00-24:00"].contains(raw)
+    }
+
+    /// Whether plainly open segments leave no minute of the day out.
+    private static func coversDay(_ segments: [HoursSegment]) -> Bool {
+        var until = 0
+        for segment in HoursText.clean(segments) {
+            let plain = !segment.isUnknown && !segment.isOpenEnd && (segment.c ?? "").isEmpty
+            guard plain, segment.s <= until else { break }
+            until = max(until, segment.e)
+        }
+        return until >= dayMinutes
+    }
+
     /// The state at a date, read in the calendar's time zone. `holiday` tells
     /// whether a day is a public holiday where the point is.
     static func state(_ week: HoursWeek?, at date: Date, calendar: Calendar = .current,
