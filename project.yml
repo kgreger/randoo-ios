@@ -25,7 +25,7 @@ targets:
       - package: MapLibre
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.konstantingreger.randoo
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         PRODUCT_NAME: Randoo
         MARKETING_VERSION: 0.1.0
         CURRENT_PROJECT_VERSION: 1
@@ -39,14 +39,19 @@ targets:
     info:
       path: Randoo/Info.plist
       properties:
-        CFBundleDisplayName: Randoo
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        # XcodeGen writes 1.0 (1) unless these point at the build settings.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS through the system and the keychain, no crypto of its own.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations: [en, de]
         UILaunchScreen:
           UIColorName: Background
         UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSLocationWhenInUseUsageDescription: Randoo uses your location to show where you are on your route and which points come next.
+        NSLocationWhenInUseUsageDescription: Your location shows where you are on the route and which points come next.
         SupabaseHost: $(SUPABASE_HOST)
         SupabasePublishableKey: $(SUPABASE_PUBLISHABLE_KEY)
         MapStyleURL: $(MAP_STYLE_URL)

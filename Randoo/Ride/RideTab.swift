@@ -150,6 +150,8 @@ struct RideView: View {
                     Group {
                         if let p = ride.position {
                             Text("km \(DistanceText.km(p.alongM)) · \(String(localized: "ride.offRoute \(DistanceText.short(p.offM))"))")
+                        } else if location.isDenied {
+                            Text("ride.locationDenied")
                         } else {
                             Text("ride.waitingForFix")
                         }

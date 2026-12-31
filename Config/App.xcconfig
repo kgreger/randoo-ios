@@ -1,5 +1,10 @@
 // Shared app settings. Keys and the signing team live in Secrets.xcconfig.
 
+// The name under the icon. The bundle ID can't change after the first upload
+// to App Store Connect, the name can.
+APP_DISPLAY_NAME = Randoo
+APP_BUNDLE_ID = net.konstantingreger.randoo
+
 MAP_STYLE_URL = https:/$()/tiles.openfreemap.org/styles/dark
 
 #include? "Secrets.xcconfig"

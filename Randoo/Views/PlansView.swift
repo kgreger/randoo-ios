@@ -75,7 +75,9 @@ struct PlanDetailView: View {
     var onRide: () -> Void
 
     @State private var plan: Plan?
+    #if DEBUG
     @State private var check: DataCheck?
+    #endif
     @State private var error: String?
 
     var body: some View {
@@ -104,6 +106,7 @@ struct PlanDetailView: View {
             }
             .listRowBackground(Theme.row)
 
+            #if DEBUG
             if let check {
                 Section("plans.dataCheck") {
                     LabeledContent("plans.check.segments", value: "\(check.segments)")
@@ -115,6 +118,7 @@ struct PlanDetailView: View {
                 .font(.footnote)
                 .listRowBackground(Theme.row)
             }
+            #endif
 
             Section {
                 Button {
@@ -152,7 +156,9 @@ struct PlanDetailView: View {
             do {
                 let loaded = try await store.plan(id: summary.id, forceDownload: force)
                 plan = loaded
+                #if DEBUG
                 check = DataCheck(plan: loaded)
+                #endif
                 error = nil
             } catch {
                 self.error = error.localizedDescription
@@ -161,6 +167,7 @@ struct PlanDetailView: View {
     }
 }
 
+#if DEBUG
 /// A quick look at a downloaded plan: does the GPX parse, and which way round
 /// are meeting_point and connector_path stored.
 struct DataCheck {
@@ -200,6 +207,7 @@ struct DataCheck {
             : "[lon, lat]? (\(Int(stored)) m vs \(Int(flipped)) m)"
     }
 }
+#endif
 
 extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
