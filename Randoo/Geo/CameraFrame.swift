@@ -41,13 +41,14 @@ enum CameraFrame {
 
         static let lowPoints: CGFloat = 110
         static let thirdShare: CGFloat = 0.3
+        static let halfShare: CGFloat = 0.5
 
         /// Height it covers, measured from the bottom edge of the screen.
         func points(mapHeight: CGFloat, safeBottom: CGFloat) -> CGFloat {
             switch self {
             case .low: Self.lowPoints + safeBottom
             case .third: mapHeight * Self.thirdShare
-            case .half: mapHeight / 2
+            case .half: mapHeight * Self.halfShare
             }
         }
     }

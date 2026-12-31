@@ -221,14 +221,19 @@ struct RideMapView: UIViewRepresentable {
             map.userTrackingMode = .none
             // The edge padding below already leaves the covered parts free.
             setInsets(.zero, on: map)
-            let bottom = max(160, map.bounds.height * 0.45)
+            let list = parent.list.points(mapHeight: map.bounds.height, safeBottom: map.window?.safeAreaInsets.bottom ?? 0)
+            let bottom = max(160, map.bounds.height * 0.45, list + 40)
+            let padding = UIEdgeInsets(top: 120, left: 40, bottom: bottom, right: 40)
             // Overviews are north up, whatever the orientation while riding.
             let northUp = map.camera
             northUp.heading = 0
             let camera = map.camera(
                 northUp, fitting: MLNCoordinateBounds(sw: box.sw.coordinate, ne: box.ne.coordinate),
-                edgePadding: UIEdgeInsets(top: 120, left: 40, bottom: bottom, right: 40))
-            map.setCamera(camera, animated: true)
+                edgePadding: padding)
+            // The fitted camera only has the right zoom. The padding here moves
+            // its centre into the free part.
+            map.setCamera(camera, withDuration: 0.3, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut),
+                          edgePadding: padding, completionHandler: nil)
         }
 
         func applySelection(on map: MLNMapView) {
