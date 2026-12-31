@@ -28,5 +28,7 @@ enum PlanCache {
 
     static func hasPlan(_ id: String) -> Bool { FileManager.default.fileExists(atPath: planFile(id).path) }
 
+    static func deletePlan(_ id: String) { try? FileManager.default.removeItem(at: planFile(id)) }
+
     static func clearAll() { try? FileManager.default.removeItem(at: directory) }
 }

@@ -1,13 +1,15 @@
 import SwiftUI
 
 struct PlansView: View {
+    @Environment(AuthService.self) private var auth
     @Environment(PlanStore.self) private var store
     var onRide: () -> Void
 
     var body: some View {
         NavigationStack {
             List {
-                if let error = store.listError {
+                SignInAgainSection()
+                if let error = store.listError, !auth.needsSignIn {
                     Section {
                         Label(error, systemImage: "wifi.exclamationmark")
                             .font(.footnote)

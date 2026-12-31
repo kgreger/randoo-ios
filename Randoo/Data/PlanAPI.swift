@@ -47,7 +47,7 @@ struct PlanAPI {
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            if status == 401 { auth.signOut(); throw PlanAPIError.signedOut }
+            if status == 401 { auth.rejectSession(); throw PlanAPIError.signedOut }
             throw PlanAPIError.http(status, String(data: data, encoding: .utf8) ?? "")
         }
         return data

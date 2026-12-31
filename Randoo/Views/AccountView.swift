@@ -7,6 +7,7 @@ struct AccountView: View {
     var body: some View {
         NavigationStack {
             List {
+                SignInAgainSection()
                 Section {
                     LabeledContent("auth.email", value: auth.session?.email ?? "–")
                 }
