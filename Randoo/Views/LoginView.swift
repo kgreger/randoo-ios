@@ -51,6 +51,17 @@ struct LoginView: View {
                     .foregroundStyle(Theme.onCoral)
                     .disabled(busy || email.isEmpty || password.isEmpty)
                 }
+                Section {
+                    HStack(spacing: 24) {
+                        Link("account.privacy", destination: AppConfig.privacyURL)
+                        Link("account.imprint", destination: AppConfig.imprintURL)
+                    }
+                    // Two links in one row: each reacts to its own tap only.
+                    .buttonStyle(.borderless)
+                    .font(.footnote)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .listRowBackground(Color.clear)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background)

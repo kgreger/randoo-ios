@@ -3,7 +3,7 @@ import Security
 
 /// A tiny generic-password store for the session.
 enum Keychain {
-    private static let service = "net.konstantingreger.randoo"
+    private static let service = Bundle.main.bundleIdentifier ?? "session"
 
     static func save(_ data: Data, for account: String) {
         let query: [String: Any] = [

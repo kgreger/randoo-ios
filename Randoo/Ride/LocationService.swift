@@ -9,6 +9,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private(set) var location: CLLocation?
     private(set) var authorization: CLAuthorizationStatus
+    var isDenied: Bool { authorization == .denied || authorization == .restricted }
 
     override init() {
         authorization = manager.authorizationStatus
