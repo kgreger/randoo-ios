@@ -48,7 +48,10 @@ struct RideView: View {
     @State private var command: MapCommand = .none
     @State private var path: [Poi] = []
     @State private var aheadOnly = true
-    @State private var detent: PresentationDetent = .fraction(0.3)
+    private static let lowDetent = PresentationDetent.height(CameraFrame.ListHeight.lowPoints)
+    private static let thirdDetent = PresentationDetent.fraction(CameraFrame.ListHeight.thirdShare)
+    private static let halfDetent = PresentationDetent.fraction(CameraFrame.ListHeight.halfShare)
+    @State private var detent: PresentationDetent = Self.thirdDetent
     @AppStorage(MapOrientation.storageKey) private var orientation: MapOrientation = .headingUp
     @State private var mapHeading = MapHeading()
 
@@ -56,7 +59,7 @@ struct RideView: View {
         let guide = ride.guide
         ZStack(alignment: .top) {
             RideMapView(ride: ride, selectedPoiId: ride.selectedPoiId, guide: guide, orientation: orientation,
-                        heading: mapHeading, command: $command) { id in
+                        list: listHeight, heading: mapHeading, command: $command) { id in
                 guard ride.guidance == nil else { return }
                 select(id.flatMap { id in ride.pois.first { $0.id == id } })
             }
@@ -86,16 +89,15 @@ struct RideView: View {
                 .padding(.top, 6)
             }
 
-            VStack {
-                Spacer()
+            GeometryReader { geo in
                 Text("map.attribution")
                     .font(.system(size: 9))
                     .foregroundStyle(Theme.text.opacity(0.75))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Theme.background.opacity(0.6), in: Capsule())
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 8)
-                    .padding(.bottom, 4)
+                    .padding(.bottom, 4 + (ride.guidance == nil ? coveredByList(geo) : 0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             }
         }
         .background(Theme.background)
@@ -105,6 +107,25 @@ struct RideView: View {
         .onChange(of: location.location) { _, new in
             if let new { ride.update(location: new) }
         }
+    }
+
+    /// The full list hides the map, so the half one is the most that counts.
+    private var listHeight: CameraFrame.ListHeight {
+        switch detent {
+        case Self.lowDetent: .low
+        case Self.thirdDetent: .third
+        default: .half
+        }
+    }
+
+    /// How far the list reaches above the tab bar. The map data licence asks
+    /// for a visible credit, so that must stay clear of the list.
+    private func coveredByList(_ geo: GeometryProxy) -> CGFloat {
+        let safe = geo.safeAreaInsets
+        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+        let list = listHeight.points(mapHeight: geo.size.height + safe.top + safe.bottom,
+                                     safeBottom: windows.first?.safeAreaInsets.bottom ?? 0)
+        return max(0, list - safe.bottom)
     }
 
     private var sheet: some View {
@@ -134,8 +155,8 @@ struct RideView: View {
         .onChange(of: path) { _, new in
             if new.isEmpty { ride.selectedPoiId = nil }
         }
-        .presentationDetents([.height(110), .fraction(0.3), .medium, .large], selection: $detent)
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        .presentationDetents([Self.lowDetent, Self.thirdDetent, Self.halfDetent, .large], selection: $detent)
+        .presentationBackgroundInteraction(.enabled(upThrough: Self.halfDetent))
         .presentationBackground(Theme.sheet)
         .presentationCornerRadius(22)
         .interactiveDismissDisabled()
@@ -195,7 +216,7 @@ struct RideView: View {
         ride.endGuidance()
         ride.selectedPoiId = nil
         path = []
-        detent = .fraction(0.3)
+        detent = Self.thirdDetent
         command = .follow
     }
 
@@ -203,7 +224,7 @@ struct RideView: View {
         guard let poi else { return }
         ride.selectedPoiId = poi.id
         path = [poi]
-        if detent == .height(110) { detent = .fraction(0.3) }
+        if detent == Self.lowDetent { detent = Self.thirdDetent }
         command = .showPoi(poi.id)
     }
 }
